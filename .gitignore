@@ -1,0 +1,14 @@
+node_modules/
+build/
+dist/
+dev-dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+
+# Felhasználói adatok és feltöltések – soha ne kerüljenek a tárolóba
+data/
+uploads/
+public/assets/aistudio/

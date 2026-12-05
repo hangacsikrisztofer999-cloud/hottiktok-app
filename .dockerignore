@@ -1,0 +1,11 @@
+node_modules
+dist
+dev-dist
+.git
+.freebuff
+data
+uploads
+*.log
+.env
+.env.*
+!.env.example

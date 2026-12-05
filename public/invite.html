@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HóTikTok – Meghívó</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: linear-gradient(135deg, #0F172A 0%, #1E3A5F 50%, #0F172A 100%);
+      color: #F8FAFC;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 24px;
+    }
+    .card {
+      max-width: 480px;
+      width: 100%;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 24px;
+      padding: 32px 24px;
+      text-align: center;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+    }
+    .logo { font-size: 2.5rem; margin-bottom: 8px; }
+    h1 { font-size: 1.8rem; margin-bottom: 8px; background: linear-gradient(90deg, #38BDF8, #FBBF24); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .subtitle { font-size: 0.95rem; color: #94A3B8; margin-bottom: 24px; }
+    .promo { width: 100%; border-radius: 16px; margin-bottom: 24px; }
+    .features { text-align: left; margin: 20px 0; }
+    .features li { list-style: none; padding: 6px 0; font-size: 0.9rem; color: #CBD5E1; }
+    .features li::before { content: '❄️ '; }
+    .links { display: flex; flex-direction: column; gap: 12px; margin-top: 20px; }
+    .link-btn {
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 14px 20px; border-radius: 14px; text-decoration: none;
+      font-weight: 700; font-size: 0.95rem; transition: transform 0.2s;
+    }
+    .link-btn:hover { transform: translateY(-2px); }
+    .primary { background: linear-gradient(135deg, #0EA5E9, #22D3EE); color: #0F172A; }
+    .secondary { background: linear-gradient(135deg, #FBBF24, #F59E0B); color: #0F172A; }
+    .date { margin-top: 16px; font-size: 0.8rem; color: #64748B; }
+    .copy-box {
+      background: rgba(30, 41, 59, 0.8);
+      border: 1px solid rgba(56, 189, 248, 0.2);
+      border-radius: 12px;
+      padding: 12px;
+      margin: 16px 0;
+      font-family: monospace;
+      font-size: 0.8rem;
+      word-break: break-all;
+      color: #38BDF8;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="logo">❄️</div>
+    <h1>HóTikTok</h1>
+    <p class="subtitle">Téli hangulatú magyar közösségi videómegosztó</p>
+    
+    <img src="hotiktok-promo-icon.jpg" alt="HóTikTok" class="promo">
+    
+    <ul class="features">
+      <li>Folyamatos fejlesztés & új funkciók</li>
+      <li>Élő közvetítés & animált ajándékok</li>
+      <li>Versenyek & HóCoin jutalmak</li>
+      <li>HóMessenger csevegés</li>
+      <li>PWA telepítés telefonra</li>
+    </ul>
+
+    <div class="links">
+      <a href="/letoltes" class="link-btn primary">
+        📱 HóTikTok Letöltés & Meghívó
+      </a>
+      <a href="/meghivo" class="link-btn primary">
+        🎉 HóTikTok Meghívó oldal
+      </a>
+    </div>
+
+    <div class="copy-box" id="inviteLink">
+      Meghívó link: <span id="linkText">betöltés...</span>
+    </div>
+
+    <p class="date">Frissítve: 2026.12.07 | Készítő: Krisszpapa</p>
+  </div>
+
+  <script>
+    const origin = window.location.origin;
+    document.getElementById('linkText').textContent = origin + '/letoltes';
+  </script>
+</body>
+</html>

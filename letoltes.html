@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="hu">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>HóTikTok letöltése – Készítette: Krisztofer</title>
+    <meta name="description" content="A HóTikTok telepítése telefonra – egyszerű lépések, Androidra és iPhone-ra. Készítette: Krisztofer." />
+    <meta name="theme-color" content="#EAF5FF" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <!-- A telepítési eseményt a legkorábbi pillanatban elkapjuk. -->
+    <script>
+      (function () {
+        window.addEventListener('beforeinstallprompt', function (event) {
+          event.preventDefault();
+          window.__hotiktokInstallPrompt = event;
+          window.dispatchEvent(new Event('hotiktok-install-available'));
+        });
+        window.addEventListener('appinstalled', function () {
+          window.__hotiktokInstallPrompt = null;
+          window.dispatchEvent(new Event('hotiktok-installed'));
+        });
+      })();
+    </script>
+  </head>
+  <body class="antialiased">
+    <div id="download-root"></div>
+    <script type="module" src="/src/letoltes/main.tsx"></script>
+  </body>
+</html>

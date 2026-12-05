@@ -1,0 +1,21 @@
+===========================================
+  HÓTIKTOK MEGHÍVÓ LINKEK (PUBLIKUS)
+===========================================
+Frissítve: 2026.12.05
+
+--- FŐ ALKALMAZÁS (HóTikTok) ---
+Meghívó oldal:     https://abc-quiet-larger-treatment.trycloudflare.com/invite.html
+Letöltő oldal:     https://abc-quiet-larger-treatment.trycloudflare.com/letoltes
+Meghívó oldal 2:   https://abc-quiet-larger-treatment.trycloudflare.com/meghivo
+
+--- SZILVESZTERI TÉMA (Tulajdonosi vezérlőpult) ---
+Főoldal:           https://adapter-terms-fixtures-fields.trycloudflare.com
+
+--- TELEFONON ÁLLANDÓ TUNNEL (ajánlott) ---
+A telefonon (Termux) futtasd:
+  pkg install cloudflared
+  cloudflared tunnel --url http://localhost:3100
+
+Ez állandó URL-t ad, amíg a telefon be van kapcsolva.
+A PC-n futó tunnel csak ideiglenes!
+===========================================

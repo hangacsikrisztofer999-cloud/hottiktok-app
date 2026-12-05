@@ -1,0 +1,25 @@
+# Render.com – egy kattintásos éles telepítés állandó lemezzel (SQLite + feltöltések).
+# A Render a build után HTTPS címet ad (https://<név>.onrender.com), ami PWA telepítésre alkalmas.
+services:
+  - type: web
+    name: hotiktok
+    runtime: node
+    plan: starter
+    region: frankfurt
+    buildCommand: npm install --no-audit --no-fund && npm run build
+    startCommand: npm run serve
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATA_DIR
+        value: /var/data
+      - key: UPLOADS_DIR
+        value: /var/data/uploads
+      - key: NODE_VERSION
+        value: 22.14.0
+    disk:
+      name: hotiktok-data
+      mountPath: /var/data
+      sizeGB: 5

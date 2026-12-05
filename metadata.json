@@ -1,0 +1,6 @@
+{
+  "name": "HóTikTok",
+  "description": "Modern, téli hangulatú magyar közösségi videómegosztó alkalmazás valós adatbázissal, feltöltéssel, üzenetekkel és moderációval.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
