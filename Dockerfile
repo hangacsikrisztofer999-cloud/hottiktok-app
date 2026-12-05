@@ -6,7 +6,7 @@ ENV NODE_ENV=development
 
 # Függőségek telepítése a lockfile alapján
 COPY package.json bun.lock ./
-RUN corepack enable && (bun install --frozen-lockfile || npm install --no-audit --no-fund)
+RUN npm install --legacy-peer-deps --no-audit --no-fund
 
 # Forráskód és kliens build
 COPY . .
