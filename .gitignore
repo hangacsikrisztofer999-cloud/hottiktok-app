@@ -9,6 +9,6 @@ coverage/
 !.env.example
 
 # Felhasználói adatok és feltöltések – soha ne kerüljenek a tárolóba
-data/
+/data/
 uploads/
 public/assets/aistudio/
