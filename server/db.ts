@@ -1,4 +1,4 @@
-import { DatabaseSync } from 'node:sqlite';
+import Database from 'libsql';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -58,10 +58,40 @@ if (fs.existsSync(stagedRestorePath)) {
     console.error('Staged database restore failed on startup:', err);
   }
 }
-export const db = new DatabaseSync(dbPath);
+const tursoUrl = process.env.TURSO_DATABASE_URL;
+const tursoToken = process.env.TURSO_AUTH_TOKEN;
+const dbOptions: { syncUrl?: string; authToken?: string; syncPeriod?: number } = {};
+if (tursoUrl && tursoToken) {
+  dbOptions.syncUrl = tursoUrl;
+  dbOptions.authToken = tursoToken;
+  dbOptions.syncPeriod = 1.0; // sync every 1 second
+}
+// If migrating from node:sqlite, remove old db file that lacks libsql metadata
+if (tursoUrl && tursoToken) {
+  const metaPath = `${dbPath}-info`;
+  if (fs.existsSync(dbPath) && !fs.existsSync(metaPath)) {
+    for (const suffix of ['', '-wal', '-shm', '-info']) {
+      const p = `${dbPath}${suffix}`;
+      if (fs.existsSync(p)) {
+        try { fs.unlinkSync(p); } catch { /* ignore */ }
+      }
+    }
+    console.log('Removed old non-libsql database file for fresh Turso sync');
+  }
+}
+export const db = new Database(dbPath, dbOptions);
 
-db.exec('PRAGMA journal_mode = WAL;');
 db.exec('PRAGMA foreign_keys = ON;');
+
+// Initial sync on startup if Turso is configured
+if (tursoUrl && tursoToken) {
+  try {
+    db.sync();
+    console.log('Initial Turso sync completed');
+  } catch (err) {
+    console.error('Initial Turso sync error:', err);
+  }
+}
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS app_settings (

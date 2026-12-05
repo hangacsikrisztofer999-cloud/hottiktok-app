@@ -1,0 +1,63 @@
+import { createClient, type Client } from '@libsql/client';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+
+const dataDir = path.resolve(process.cwd(), process.env.DATA_DIR || 'data');
+export const backupsDir = path.join(dataDir, 'backups');
+if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
+if (!fs.existsSync(backupsDir)) fs.mkdirSync(backupsDir, { recursive: true });
+
+export const uploadsRoot = path.resolve(process.cwd(), process.env.UPLOADS_DIR || 'uploads');
+export const avatarsDir = path.join(uploadsRoot, 'avatars');
+export const coversDir = path.join(uploadsRoot, 'covers');
+export const videosDir = path.join(uploadsRoot, 'videos');
+export const thumbnailsDir = path.join(uploadsRoot, 'thumbnails');
+export const chatMediaDir = path.join(uploadsRoot, 'chat');
+export const communityMediaDir = path.join(uploadsRoot, 'community');
+export const podcastMediaDir = path.join(uploadsRoot, 'podcasts');
+export const voiceRoomsDir = path.join(uploadsRoot, 'voice-rooms');
+export const studioDir = path.join(uploadsRoot, 'studio');
+export const stickersDir = path.join(uploadsRoot, 'stickers');
+
+for (const dir of [uploadsRoot, avatarsDir, coversDir, videosDir, thumbnailsDir, chatMediaDir, communityMediaDir, podcastMediaDir, voiceRoomsDir, studioDir, stickersDir]) {
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+}
+
+// Turso client
+export const db: Client = createClient({
+  url: process.env.TURSO_DATABASE_URL || 'file:./data/hotiktok.db',
+  authToken: process.env.TURSO_AUTH_TOKEN,
+});
+
+// Helper to run a query and return rows
+export async function execute(sql: string, args?: any[]): Promise<any> {
+  const result = await db.execute({ sql, args: args || [] });
+  return result;
+}
+
+export async function executeMultiple(sql: string): Promise<void> {
+  await db.executeMultiple(sql);
+}
+
+// Helper to get a single row
+export async function getRow(sql: string, ...args: any[]): Promise<any> {
+  const result = await db.execute({ sql, args });
+  return result.rows[0] || null;
+}
+
+// Helper to get all rows
+export async function getAllRows(sql: string, ...args: any[]): Promise<any[]> {
+  const result = await db.execute({ sql, args });
+  return result.rows;
+}
+
+// Helper to run a statement
+export async function runStmt(sql: string, ...args: any[]): Promise<{ changes: number; lastInsertRowid: number | bigint }> {
+  const result = await db.execute({ sql, args });
+  return { changes: result.rowsAffected, lastInsertRowid: result.lastInsertRowid ?? 0 };
+}
+
+export const DEFAULT_MAINTENANCE_MESSAGE = 'Karbantartás alatt. Kérjük, próbáld újra később.';
+
+// ... rest of helper functions will be added
