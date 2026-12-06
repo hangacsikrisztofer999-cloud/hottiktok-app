@@ -5,45 +5,23 @@ import multer from 'multer';
 import {
   DEFAULT_MAINTENANCE_MESSAGE,
   awardUserProgress,
-  communityMediaDir,
   db,
   getSetting,
-  podcastMediaDir,
 } from '../db.ts';
 import {
   findBannedWordsInText,
   getEditorPortalPermissions,
   optionalAuth,
   requireAuth,
-  safeUnlinkUpload,
 } from '../security.ts';
+import { uploadFile, deleteUpload } from '../storage.ts';
 import type { AuthedRequest } from '../security.ts';
 
 const ALLOWED_AUDIO_MIME = new Set(['audio/mpeg', 'audio/mp3', 'audio/ogg', 'audio/wav', 'audio/webm', 'audio/mp4']);
 const ALLOWED_IMAGE_MIME = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 
 const portalMediaUpload = multer({
-  storage: multer.diskStorage({
-    destination: (_req, file, cb) => {
-      if (file.fieldname === 'audio') cb(null, podcastMediaDir);
-      else cb(null, communityMediaDir);
-    },
-    filename: (_req, file, cb) => {
-      if (file.fieldname === 'audio') {
-        const ext = file.mimetype.includes('ogg')
-          ? '.ogg'
-          : file.mimetype.includes('wav')
-            ? '.wav'
-            : file.mimetype.includes('webm')
-              ? '.webm'
-              : '.mp3';
-        cb(null, `${crypto.randomUUID()}${ext}`);
-      } else {
-        const ext = file.mimetype === 'image/png' ? '.png' : file.mimetype === 'image/webp' ? '.webp' : '.jpg';
-        cb(null, `ptl_${crypto.randomUUID()}${ext}`);
-      }
-    },
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 40 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     if (file.fieldname === 'audio') {
@@ -110,12 +88,12 @@ export function createPortalRouter() {
     });
   });
 
-  router.post('/blog', requireAuth, portalMediaUpload.single('cover'), (req: AuthedRequest, res: Response) => {
+  router.post('/blog', requireAuth, portalMediaUpload.single('cover'), async (req: AuthedRequest, res: Response) => {
     const user = req.authUser!;
-    const coverUrl = req.file ? `/uploads/community/${req.file.filename}` : '';
+    const coverUrl = req.file ? await uploadFile(req.file.buffer, 'community', req.file.originalname, req.file.mimetype) : '';
     const perms = getEditorPortalPermissions(user.id, user.role);
     if (!perms.can_edit_blog) {
-      if (coverUrl) safeUnlinkUpload(coverUrl);
+      if (coverUrl) void deleteUpload(coverUrl);
       res.status(403).json({
         error: 'HóBlog cikket kizárólag a Tulajdonos és a cikkírásra feljogosított Szerkesztők hozhatnak létre.',
       });
@@ -129,12 +107,12 @@ export function createPortalRouter() {
     const status = req.body.status === 'draft' ? 'draft' : 'published';
 
     if (title.length < 4 || content.length < 15) {
-      if (coverUrl) safeUnlinkUpload(coverUrl);
+      if (coverUrl) void deleteUpload(coverUrl);
       res.status(400).json({ error: 'Adj meg címet (min. 4 kar.) és cikktartalmat (min. 15 kar.).' });
       return;
     }
     if (findBannedWordsInText(`${title} ${summary} ${content}`).length > 0) {
-      if (coverUrl) safeUnlinkUpload(coverUrl);
+      if (coverUrl) void deleteUpload(coverUrl);
       res.status(400).json({ error: 'A blogbejegyzés tiltott kifejezést tartalmaz.' });
       return;
     }
@@ -149,12 +127,12 @@ export function createPortalRouter() {
     res.status(201).json({ id, coverUrl, status });
   });
 
-  router.put('/blog/:id', requireAuth, portalMediaUpload.single('cover'), (req: AuthedRequest, res: Response) => {
+  router.put('/blog/:id', requireAuth, portalMediaUpload.single('cover'), async (req: AuthedRequest, res: Response) => {
     const user = req.authUser!;
-    const newCoverUrl = req.file ? `/uploads/community/${req.file.filename}` : null;
+    const newCoverUrl = req.file ? await uploadFile(req.file.buffer, 'community', req.file.originalname, req.file.mimetype) : null;
     const perms = getEditorPortalPermissions(user.id, user.role);
     if (!perms.can_edit_blog) {
-      if (newCoverUrl) safeUnlinkUpload(newCoverUrl);
+      if (newCoverUrl) void deleteUpload(newCoverUrl);
       res.status(403).json({ error: 'Nincs jogosultságod a HóBlog cikkek szerkesztéséhez.' });
       return;
     }
@@ -162,12 +140,12 @@ export function createPortalRouter() {
     const id = String(req.params.id);
     const existing = db.prepare('SELECT * FROM blog_posts WHERE id = ?').get(id) as Record<string, unknown> | undefined;
     if (!existing) {
-      if (newCoverUrl) safeUnlinkUpload(newCoverUrl);
+      if (newCoverUrl) void deleteUpload(newCoverUrl);
       res.status(404).json({ error: 'A blogcikk nem található.' });
       return;
     }
     if (user.role !== 'owner' && String(existing.user_id) !== user.id) {
-      if (newCoverUrl) safeUnlinkUpload(newCoverUrl);
+      if (newCoverUrl) void deleteUpload(newCoverUrl);
       res.status(403).json({ error: 'Csak a saját cikkedet szerkesztheted.' });
       return;
     }
@@ -178,7 +156,7 @@ export function createPortalRouter() {
     const category = typeof req.body.category === 'string' && req.body.category.trim() ? req.body.category.trim().slice(0, 40) : String(existing.category);
     const status = req.body.status === 'draft' ? 'draft' : req.body.status === 'published' ? 'published' : String(existing.status ?? 'published');
     const finalCover = newCoverUrl ?? String(existing.cover_url ?? '');
-    if (newCoverUrl && existing.cover_url) safeUnlinkUpload(String(existing.cover_url));
+    if (newCoverUrl && existing.cover_url) void deleteUpload(String(existing.cover_url));
 
     db.prepare(
       'UPDATE blog_posts SET title = ?, summary = ?, content = ?, category = ?, cover_url = ?, status = ?, updated_at = ? WHERE id = ?'
@@ -202,7 +180,7 @@ export function createPortalRouter() {
       res.status(403).json({ error: 'Nincs jogosultságod a cikk törléséhez.' });
       return;
     }
-    if (existing.cover_url) safeUnlinkUpload(existing.cover_url);
+    if (existing.cover_url) void deleteUpload(existing.cover_url);
     db.prepare('DELETE FROM blog_posts WHERE id = ?').run(id);
     res.json({ ok: true });
   });
@@ -242,34 +220,34 @@ export function createPortalRouter() {
       { name: 'audio', maxCount: 1 },
       { name: 'cover', maxCount: 1 },
     ]),
-    (req: AuthedRequest, res: Response) => {
+    async (req: AuthedRequest, res: Response) => {
       const user = req.authUser!;
       const files = req.files as Record<string, Express.Multer.File[]> | undefined;
       const audioFile = files?.audio?.[0];
       const coverFile = files?.cover?.[0];
-      const coverUrl = coverFile ? `/uploads/community/${coverFile.filename}` : '';
+      const coverUrl = coverFile ? await uploadFile(coverFile.buffer, 'community', coverFile.originalname, coverFile.mimetype) : '';
 
       if (!audioFile) {
-        if (coverUrl) safeUnlinkUpload(coverUrl);
+        if (coverUrl) void deleteUpload(coverUrl);
         res.status(400).json({ error: 'Válassz ki egy hangfájlt (MP3/WAV/OGG).' });
         return;
       }
 
-      const audioUrl = `/uploads/podcasts/${audioFile.filename}`;
+      const audioUrl = audioFile ? await uploadFile(audioFile.buffer, 'podcasts', audioFile.originalname, audioFile.mimetype) : '';
       const title = typeof req.body.title === 'string' ? req.body.title.trim().slice(0, 100) : '';
       const description = typeof req.body.description === 'string' ? req.body.description.trim().slice(0, 500) : '';
       const category = typeof req.body.category === 'string' && req.body.category.trim() ? req.body.category.trim().slice(0, 40) : 'Téli beszélgetés';
       const durationText = typeof req.body.durationText === 'string' ? req.body.durationText.trim().slice(0, 20) : '';
 
       if (title.length < 3) {
-        safeUnlinkUpload(audioUrl);
-        if (coverUrl) safeUnlinkUpload(coverUrl);
+        void deleteUpload(audioUrl);
+        if (coverUrl) void deleteUpload(coverUrl);
         res.status(400).json({ error: 'Add meg a podcast epizód címét.' });
         return;
       }
       if (findBannedWordsInText(`${title} ${description}`).length > 0) {
-        safeUnlinkUpload(audioUrl);
-        if (coverUrl) safeUnlinkUpload(coverUrl);
+        void deleteUpload(audioUrl);
+        if (coverUrl) void deleteUpload(coverUrl);
         res.status(400).json({ error: 'A podcast adatai tiltott kifejezést tartalmaznak.' });
         return;
       }

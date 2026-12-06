@@ -2,27 +2,21 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import type { Response } from 'express';
 import multer from 'multer';
-import { awardUserProgress, communityMediaDir, db, getSetting, grantBadgeIfNew, stickersDir } from '../db.ts';
+import { awardUserProgress, db, getSetting, grantBadgeIfNew } from '../db.ts';
 import {
   findBannedWordsInText,
   logAdminAction,
   optionalAuth,
   requireAuth,
   requireOwner,
-  safeUnlinkUpload,
 } from '../security.ts';
+import { uploadFile, deleteUpload } from '../storage.ts';
 import type { AuthedRequest } from '../security.ts';
 
 const STICKER_MIME = new Set(['image/png', 'image/webp', 'image/gif', 'image/jpeg']);
 
 const stickerUpload = multer({
-  storage: multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, stickersDir),
-    filename: (_req, file, cb) => {
-      const ext = file.mimetype === 'image/webp' ? '.webp' : file.mimetype === 'image/gif' ? '.gif' : file.mimetype === 'image/jpeg' ? '.jpg' : '.png';
-      cb(null, `stk_${crypto.randomUUID()}${ext}`);
-    },
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 4 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     if (STICKER_MIME.has(file.mimetype)) cb(null, true);
@@ -31,13 +25,7 @@ const stickerUpload = multer({
 });
 
 const contestCoverUpload = multer({
-  storage: multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, communityMediaDir),
-    filename: (_req, file, cb) => {
-      const ext = file.mimetype === 'image/png' ? '.png' : file.mimetype === 'image/webp' ? '.webp' : '.jpg';
-      cb(null, `cnt_${crypto.randomUUID()}${ext}`);
-    },
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 6 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     if (STICKER_MIME.has(file.mimetype)) cb(null, true);
@@ -137,10 +125,9 @@ export function createStickerAndContestRouter(
     res.status(201).json({ id, title, description, isPublic: isPublic === 1 });
   });
 
-  router.post('/stickers', requireAuth, stickerUpload.single('image'), (req: AuthedRequest, res: Response) => {
+  router.post('/stickers', requireAuth, stickerUpload.single('image'), async (req: AuthedRequest, res: Response) => {
     const user = req.authUser!;
     if (getSetting('feature_stickers_enabled') === '0') {
-      if (req.file) safeUnlinkUpload(`/uploads/stickers/${req.file.filename}`);
       res.status(403).json({ error: 'A matricafeltöltés jelenleg szünetel.' });
       return;
     }
@@ -149,18 +136,18 @@ export function createStickerAndContestRouter(
       return;
     }
 
-    const imageUrl = `/uploads/stickers/${req.file.filename}`;
+    const imageUrl = await uploadFile(req.file.buffer, 'stickers', req.file.originalname, req.file.mimetype);
     const name = typeof req.body.name === 'string' ? req.body.name.trim().slice(0, 48) : '';
     const tags = typeof req.body.tags === 'string' ? req.body.tags.trim().slice(0, 120) : '';
     let packId = typeof req.body.packId === 'string' ? req.body.packId.trim() : '';
 
     if (name.length < 2) {
-      safeUnlinkUpload(imageUrl);
+      void deleteUpload(imageUrl);
       res.status(400).json({ error: 'Adj meg nevet a matricának (min. 2 karakter).' });
       return;
     }
     if (findBannedWordsInText(`${name} ${tags}`).length > 0) {
-      safeUnlinkUpload(imageUrl);
+      void deleteUpload(imageUrl);
       res.status(400).json({ error: 'A matrica adatai tiltott kifejezést tartalmaznak.' });
       return;
     }
@@ -236,9 +223,7 @@ export function createStickerAndContestRouter(
     }
 
     db.prepare('UPDATE stickers SET is_removed = 1 WHERE id = ?').run(stickerId);
-    if (st.image_url.startsWith('/uploads/')) {
-      safeUnlinkUpload(st.image_url);
-    }
+    void deleteUpload(st.image_url);
     res.json({ ok: true });
   });
 
@@ -315,9 +300,9 @@ export function createStickerAndContestRouter(
   });
 
   // OWNER ONLY: Create Contest
-  router.post('/admin/contests', requireOwner, contestCoverUpload.single('cover'), (req: AuthedRequest, res: Response) => {
+  router.post('/admin/contests', requireOwner, contestCoverUpload.single('cover'), async (req: AuthedRequest, res: Response) => {
     const actor = req.authUser!;
-    const coverUrl = req.file ? `/uploads/community/${req.file.filename}` : '';
+    const coverUrl = req.file ? await uploadFile(req.file.buffer, 'community', req.file.originalname, req.file.mimetype) : '';
     const title = typeof req.body.title === 'string' ? req.body.title.trim().slice(0, 120) : '';
     const theme = typeof req.body.theme === 'string' ? req.body.theme.trim().slice(0, 80) : '';
     const description = typeof req.body.description === 'string' ? req.body.description.trim().slice(0, 1500) : '';
@@ -341,7 +326,7 @@ export function createStickerAndContestRouter(
         : new Date(now.getTime() + 7 * 86400_000).toISOString();
 
     if (title.length < 3 || !theme) {
-      if (coverUrl) safeUnlinkUpload(coverUrl);
+      if (coverUrl) void deleteUpload(coverUrl);
       res.status(400).json({ error: 'Add meg a heti verseny címét és témáját.' });
       return;
     }
@@ -448,19 +433,19 @@ export function createStickerAndContestRouter(
   });
 
   // USER: Submit Contest Entry
-  router.post('/contests/:id/entries', requireAuth, contestCoverUpload.single('media'), (req: AuthedRequest, res: Response) => {
+  router.post('/contests/:id/entries', requireAuth, contestCoverUpload.single('media'), async (req: AuthedRequest, res: Response) => {
     const user = req.authUser!;
     const contestId = String(req.params.id);
-    const mediaUrl = req.file ? `/uploads/community/${req.file.filename}` : '';
+    const mediaUrl = req.file ? await uploadFile(req.file.buffer, 'community', req.file.originalname, req.file.mimetype) : '';
 
     const contest = db.prepare('SELECT * FROM weekly_contests WHERE id = ?').get(contestId) as Record<string, unknown> | undefined;
     if (!contest || String(contest.status) !== 'active') {
-      if (mediaUrl) safeUnlinkUpload(mediaUrl);
+      if (mediaUrl) void deleteUpload(mediaUrl);
       res.status(400).json({ error: 'Ez a verseny jelenleg nem fogad új nevezéseket.' });
       return;
     }
     if (new Date(String(contest.end_at)).getTime() < Date.now()) {
-      if (mediaUrl) safeUnlinkUpload(mediaUrl);
+      if (mediaUrl) void deleteUpload(mediaUrl);
       res.status(400).json({ error: 'A nevezési határidő már lejárt.' });
       return;
     }
@@ -471,7 +456,7 @@ export function createStickerAndContestRouter(
         .get(contestId, user.id) as { c: number }
     ).c;
     if (existingCount >= Number(contest.max_entries_per_user ?? 1)) {
-      if (mediaUrl) safeUnlinkUpload(mediaUrl);
+      if (mediaUrl) void deleteUpload(mediaUrl);
       res.status(400).json({ error: `Ebben a versenyben legfeljebb ${contest.max_entries_per_user} pályaművel indulhatsz.` });
       return;
     }
@@ -481,12 +466,12 @@ export function createStickerAndContestRouter(
     const videoId = typeof req.body.videoId === 'string' && req.body.videoId.trim() ? req.body.videoId.trim() : null;
 
     if (title.length < 3) {
-      if (mediaUrl) safeUnlinkUpload(mediaUrl);
+      if (mediaUrl) void deleteUpload(mediaUrl);
       res.status(400).json({ error: 'Adj meg egy címet a nevezésednek (min. 3 karakter).' });
       return;
     }
     if (findBannedWordsInText(`${title} ${description}`).length > 0) {
-      if (mediaUrl) safeUnlinkUpload(mediaUrl);
+      if (mediaUrl) void deleteUpload(mediaUrl);
       res.status(400).json({ error: 'A pályamű adatai tiltott kifejezést tartalmaznak.' });
       return;
     }

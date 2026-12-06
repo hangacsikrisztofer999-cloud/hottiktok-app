@@ -2,8 +2,9 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import type { Response } from 'express';
 import multer from 'multer';
-import { awardUserProgress, db, getSetting, grantSnowflakeIfNew, voiceRoomsDir } from '../db.ts';
-import { findBannedWordsInText, isStaffRole, normalizeRole, optionalAuth, requireAuth, safeUnlinkUpload } from '../security.ts';
+import { awardUserProgress, db, getSetting, grantSnowflakeIfNew } from '../db.ts';
+import { findBannedWordsInText, isStaffRole, normalizeRole, optionalAuth, requireAuth } from '../security.ts';
+import { uploadFile, deleteUpload } from '../storage.ts';
 import type { AuthedRequest } from '../security.ts';
 import { emitToUser } from '../ws.ts';
 
@@ -18,21 +19,7 @@ const ALLOWED_AUDIO_MIME = new Set([
 ]);
 
 const voiceRoomUpload = multer({
-  storage: multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, voiceRoomsDir),
-    filename: (_req, file, cb) => {
-      const ext = file.mimetype.includes('ogg')
-        ? '.ogg'
-        : file.mimetype.includes('mp4')
-          ? '.m4a'
-          : file.mimetype.includes('mpeg') || file.mimetype.includes('mp3')
-            ? '.mp3'
-            : file.mimetype.includes('wav')
-              ? '.wav'
-              : '.webm';
-      cb(null, `${crypto.randomUUID()}${ext}`);
-    },
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 20 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     if (ALLOWED_AUDIO_MIME.has(file.mimetype)) cb(null, true);
@@ -311,10 +298,10 @@ export function createRoomsAndCreatorRouter(
     res.json({ ok: true });
   });
 
-  router.post('/voice-rooms/:id/notes', requireAuth, voiceRoomUpload.single('audio'), (req: AuthedRequest, res: Response) => {
+  router.post('/voice-rooms/:id/notes', requireAuth, voiceRoomUpload.single('audio'), async (req: AuthedRequest, res: Response) => {
     const me = req.authUser!;
     const roomId = String(req.params.id);
-    const audioUrl = req.file ? `/uploads/voice-rooms/${req.file.filename}` : '';
+    const audioUrl = req.file ? await uploadFile(req.file.buffer, 'voice-rooms', req.file.originalname, req.file.mimetype) : '';
 
     try {
       if (!req.file) {
@@ -325,7 +312,7 @@ export function createRoomsAndCreatorRouter(
         | { id: string; creator_id: string; is_private: number; is_closed: number }
         | undefined;
       if (!room || room.is_closed === 1) {
-        safeUnlinkUpload(audioUrl);
+        void deleteUpload(audioUrl);
         res.status(404).json({ error: 'A hangüzenet-szoba nem elérhető.' });
         return;
       }
@@ -334,12 +321,12 @@ export function createRoomsAndCreatorRouter(
         .get(roomId, me.id) as { is_muted: number; is_banned: number } | undefined;
 
       if (member?.is_banned === 1 || member?.is_muted === 1) {
-        safeUnlinkUpload(audioUrl);
+        void deleteUpload(audioUrl);
         res.status(403).json({ error: 'Ebben a szobában némítva vagy vagy ki lettél zárva.' });
         return;
       }
       if (room.is_private === 1 && room.creator_id !== me.id && !member) {
-        safeUnlinkUpload(audioUrl);
+        void deleteUpload(audioUrl);
         res.status(403).json({ error: 'Nincs hozzáférésed ehhez a zárt szobához.' });
         return;
       }
@@ -347,7 +334,7 @@ export function createRoomsAndCreatorRouter(
       const caption = typeof req.body.caption === 'string' ? req.body.caption.trim().slice(0, 140) : '';
       const durationSec = Math.max(0, Math.min(300, Number(req.body.durationSec || 0) || 0));
       if (findBannedWordsInText(caption).length > 0) {
-        safeUnlinkUpload(audioUrl);
+        void deleteUpload(audioUrl);
         res.status(400).json({ error: 'A felirat tiltott kifejezést tartalmaz.' });
         return;
       }
@@ -372,7 +359,7 @@ export function createRoomsAndCreatorRouter(
         },
       });
     } catch (err) {
-      if (audioUrl) safeUnlinkUpload(audioUrl);
+      if (audioUrl) void deleteUpload(audioUrl);
       res.status(500).json({ error: err instanceof Error ? err.message : 'Hangüzenet feltöltési hiba.' });
     }
   });
@@ -394,7 +381,7 @@ export function createRoomsAndCreatorRouter(
       return;
     }
     db.prepare('UPDATE voice_room_messages SET is_deleted = 1 WHERE id = ?').run(noteId);
-    safeUnlinkUpload(note.audio_url);
+    void deleteUpload(note.audio_url);
     res.json({ ok: true });
   });
 

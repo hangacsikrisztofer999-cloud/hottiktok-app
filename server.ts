@@ -51,7 +51,6 @@ import {
   requirePermission,
   requireStaff,
   safeEqualString,
-  safeUnlinkUpload,
   syncUserRoleRow,
   verifyPassword,
   verifyTotpCode,
@@ -73,6 +72,7 @@ import { createGovernanceRouter } from './server/routes/governanceRoutes.ts';
 import { createModerationRouter, evaluateAutoModText } from './server/routes/moderationRoutes.ts';
 import { createModeratorRouter } from './server/routes/moderatorRoutes.ts';
 import { createStickerAndContestRouter } from './server/routes/stickerAndContestRoutes.ts';
+import { uploadFile, deleteUpload } from './server/storage.ts';
 import { startOwnerSite } from './server/ownerSite.ts';
 import {
   createPreviewToken,
@@ -125,13 +125,7 @@ function extFromMime(mime: string): string {
 }
 
 const profileUpload = multer({
-  storage: multer.diskStorage({
-    destination: (_req, file, cb) => cb(null, file.fieldname === 'cover' ? coversDir : avatarsDir),
-    filename: (_req, file, cb) => {
-      const ext = extFromMime(file.mimetype) || '.jpg';
-      cb(null, `${crypto.randomUUID()}${ext}`);
-    },
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 6 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     if (ALLOWED_IMAGE_MIME.has(file.mimetype)) cb(null, true);
@@ -140,16 +134,7 @@ const profileUpload = multer({
 });
 
 const mediaUpload = multer({
-  storage: multer.diskStorage({
-    destination: (_req, file, cb) => {
-      if (file.fieldname === 'thumbnail') cb(null, thumbnailsDir);
-      else cb(null, videosDir);
-    },
-    filename: (_req, file, cb) => {
-      const ext = extFromMime(file.mimetype) || (file.fieldname === 'thumbnail' ? '.jpg' : '.mp4');
-      cb(null, `${crypto.randomUUID()}${ext}`);
-    },
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 100 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     if (file.fieldname === 'thumbnail') {
@@ -165,13 +150,7 @@ const mediaUpload = multer({
 });
 
 const announcementImageUpload = multer({
-  storage: multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, communityMediaDir),
-    filename: (_req, file, cb) => {
-      const ext = extFromMime(file.mimetype) || '.jpg';
-      cb(null, `ann_${crypto.randomUUID()}${ext}`);
-    },
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 8 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     if (ALLOWED_IMAGE_MIME.has(file.mimetype)) cb(null, true);
@@ -812,10 +791,10 @@ async function startServer() {
 
   // ==================== AUTH ROUTES ====================
   app.post('/api/auth/register', profileUpload.single('avatar'), async (req: Request, res: Response) => {
-    const uploadedAvatar = req.file ? `/uploads/avatars/${req.file.filename}` : '';
+    const uploadedAvatar = req.file ? await uploadFile(req.file.buffer, 'avatars', req.file.originalname, req.file.mimetype) : '';
     try {
       if (getSetting('registration_enabled') === '0') {
-        if (uploadedAvatar) safeUnlinkUpload(uploadedAvatar);
+        if (uploadedAvatar) void deleteUpload(uploadedAvatar);
         res.status(403).json({
           error: 'Az új regisztráció jelenleg szünetel az adminisztrátori beállítások alapján.',
         });
@@ -829,13 +808,13 @@ async function startServer() {
       const termsAccepted = req.body.termsAccepted === true || req.body.termsAccepted === 'true';
 
       if (!termsAccepted) {
-        if (uploadedAvatar) safeUnlinkUpload(uploadedAvatar);
+        if (uploadedAvatar) void deleteUpload(uploadedAvatar);
         res.status(400).json({ error: 'A regisztrációhoz kötelező elfogadni az adatvédelmi és felhasználási szabályzatot.' });
         return;
       }
 
       if (!/^[a-zA-Z0-9áéíóöőúüűÁÉÍÓÖŐÚÜŰ_.-]{3,24}$/.test(usernameRaw)) {
-        if (uploadedAvatar) safeUnlinkUpload(uploadedAvatar);
+        if (uploadedAvatar) void deleteUpload(uploadedAvatar);
         res.status(400).json({
           error: 'A felhasználónév 3–24 karakter hosszú lehet (betűk, számok, _, ., - engedélyezettek).',
         });
@@ -843,26 +822,26 @@ async function startServer() {
       }
 
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRaw) || emailRaw.length > 120) {
-        if (uploadedAvatar) safeUnlinkUpload(uploadedAvatar);
+        if (uploadedAvatar) void deleteUpload(uploadedAvatar);
         res.status(400).json({ error: 'Kérjük, adj meg egy érvényes e-mail-címet.' });
         return;
       }
 
       if (password.length < 8 || password.length > 128) {
-        if (uploadedAvatar) safeUnlinkUpload(uploadedAvatar);
+        if (uploadedAvatar) void deleteUpload(uploadedAvatar);
         res.status(400).json({ error: 'A jelszónak legalább 8 karakter hosszúnak kell lennie.' });
         return;
       }
 
       if (password !== confirmPassword) {
-        if (uploadedAvatar) safeUnlinkUpload(uploadedAvatar);
+        if (uploadedAvatar) void deleteUpload(uploadedAvatar);
         res.status(400).json({ error: 'A két jelszó nem egyezik meg.' });
         return;
       }
 
       const bannedInUsername = findBannedWordsInText(usernameRaw);
       if (bannedInUsername.length > 0) {
-        if (uploadedAvatar) safeUnlinkUpload(uploadedAvatar);
+        if (uploadedAvatar) void deleteUpload(uploadedAvatar);
         res.status(400).json({ error: 'A megadott felhasználónév tiltott kifejezést tartalmaz.' });
         return;
       }
@@ -871,7 +850,7 @@ async function startServer() {
         .prepare('SELECT id FROM users WHERE LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?)')
         .get(usernameRaw, emailRaw);
       if (existingUser) {
-        if (uploadedAvatar) safeUnlinkUpload(uploadedAvatar);
+        if (uploadedAvatar) void deleteUpload(uploadedAvatar);
         res.status(409).json({ error: 'Ez a felhasználónév vagy e-mail-cím már foglalt.' });
         return;
       }
@@ -971,7 +950,7 @@ async function startServer() {
         devVerificationCode: process.env.SMTP_HOST ? undefined : verificationCode,
       });
     } catch (err) {
-      if (uploadedAvatar) safeUnlinkUpload(uploadedAvatar);
+      if (uploadedAvatar) void deleteUpload(uploadedAvatar);
       res.status(500).json({ error: err instanceof Error ? err.message : 'Regisztrációs hiba történt.' });
     }
   });
@@ -1248,11 +1227,11 @@ async function startServer() {
       thumbnail_url: string;
     }[];
     for (const v of userVideos) {
-      safeUnlinkUpload(v.video_url);
-      safeUnlinkUpload(v.thumbnail_url);
+      void deleteUpload(v.video_url);
+      void deleteUpload(v.thumbnail_url);
     }
-    if (row.avatar_url) safeUnlinkUpload(row.avatar_url);
-    if (row.cover_url) safeUnlinkUpload(row.cover_url);
+    if (row.avatar_url) void deleteUpload(row.avatar_url);
+    if (row.cover_url) void deleteUpload(row.cover_url);
 
     db.prepare('DELETE FROM users WHERE id = ?').run(user.id);
     res.json({ ok: true });
@@ -1745,23 +1724,23 @@ async function startServer() {
       { name: 'video', maxCount: 1 },
       { name: 'thumbnail', maxCount: 1 },
     ]),
-    (req: AuthedRequest, res: Response) => {
+    async (req: AuthedRequest, res: Response) => {
       const files = req.files as Record<string, Express.Multer.File[]> | undefined;
       const videoFile = files?.video?.[0];
       const thumbFile = files?.thumbnail?.[0];
-      const videoUrl = videoFile ? `/uploads/videos/${videoFile.filename}` : '';
-      const thumbnailUrl = thumbFile ? `/uploads/thumbnails/${thumbFile.filename}` : '';
+      const videoUrl = videoFile ? await uploadFile(videoFile.buffer, 'videos', videoFile.originalname, videoFile.mimetype) : '';
+      const thumbnailUrl = thumbFile ? await uploadFile(thumbFile.buffer, 'thumbnails', thumbFile.originalname, thumbFile.mimetype) : '';
 
       try {
         const user = req.authUser!;
         if (getSetting('lock_uploads') === '1' && !(['owner', 'admin'].includes(user.role) && req.adminElevated)) {
-          if (videoUrl) safeUnlinkUpload(videoUrl);
-          if (thumbnailUrl) safeUnlinkUpload(thumbnailUrl);
+          if (videoUrl) void deleteUpload(videoUrl);
+          if (thumbnailUrl) void deleteUpload(thumbnailUrl);
           res.status(503).json({ error: 'Vészhelyzeti zár: az új videófeltöltés ideiglenesen le van tiltva.' });
           return;
         }
         if (!videoFile) {
-          if (thumbnailUrl) safeUnlinkUpload(thumbnailUrl);
+          if (thumbnailUrl) void deleteUpload(thumbnailUrl);
           res.status(400).json({ error: 'Kérjük, válassz ki egy videófájlt feltöltésre.' });
           return;
         }
@@ -1780,8 +1759,8 @@ async function startServer() {
 
         const bannedMatches = findBannedWordsInText(`${description} ${rawHashtags}`);
         if (bannedMatches.length > 0) {
-          safeUnlinkUpload(videoUrl);
-          if (thumbnailUrl) safeUnlinkUpload(thumbnailUrl);
+          void deleteUpload(videoUrl);
+          if (thumbnailUrl) void deleteUpload(thumbnailUrl);
           res.status(400).json({
             error: `A videóleírás vagy a hashtagek tiltott kifejezést tartalmaznak (${bannedMatches[0]}).`,
           });
@@ -1892,8 +1871,8 @@ async function startServer() {
 
         res.status(201).json({ video: formatVideoRow(created) });
       } catch (err) {
-        if (videoUrl) safeUnlinkUpload(videoUrl);
-        if (thumbnailUrl) safeUnlinkUpload(thumbnailUrl);
+        if (videoUrl) void deleteUpload(videoUrl);
+        if (thumbnailUrl) void deleteUpload(thumbnailUrl);
         res.status(500).json({ error: err instanceof Error ? err.message : 'Videófeltöltési hiba.' });
       }
     }
@@ -1988,8 +1967,8 @@ async function startServer() {
     }
 
     db.prepare('UPDATE videos SET is_removed = 1 WHERE id = ?').run(videoId);
-    safeUnlinkUpload(video.video_url);
-    safeUnlinkUpload(video.thumbnail_url);
+    void deleteUpload(video.video_url);
+    void deleteUpload(video.thumbnail_url);
     if (!isOwner && isPermittedStaff) {
       logAdminAction(user, 'VIDEO_DELETED', 'video', videoId, 'Videó eltávolítva a feedből');
     }
@@ -2390,10 +2369,10 @@ async function startServer() {
       { name: 'avatar', maxCount: 1 },
       { name: 'cover', maxCount: 1 },
     ]),
-    (req: AuthedRequest, res: Response) => {
+    async (req: AuthedRequest, res: Response) => {
       const files = req.files as Record<string, Express.Multer.File[]> | undefined;
-      const newAvatar = files?.avatar?.[0] ? `/uploads/avatars/${files.avatar[0].filename}` : null;
-      const newCover = files?.cover?.[0] ? `/uploads/covers/${files.cover[0].filename}` : null;
+      const newAvatar = files?.avatar?.[0] ? await uploadFile(files.avatar[0].buffer, 'avatars', files.avatar[0].originalname, files.avatar[0].mimetype) : null;
+      const newCover = files?.cover?.[0] ? await uploadFile(files.cover[0].buffer, 'covers', files.cover[0].originalname, files.cover[0].mimetype) : null;
 
       try {
         const user = req.authUser!;
@@ -2402,16 +2381,16 @@ async function startServer() {
         const nextBio = typeof req.body.bio === 'string' ? req.body.bio.trim().slice(0, 220) : user.bio;
 
         if (!/^[a-zA-Z0-9áéíóöőúüűÁÉÍÓÖŐÚÜŰ_.-]{3,24}$/.test(nextUsername)) {
-          if (newAvatar) safeUnlinkUpload(newAvatar);
-          if (newCover) safeUnlinkUpload(newCover);
+          if (newAvatar) void deleteUpload(newAvatar);
+          if (newCover) void deleteUpload(newCover);
           res.status(400).json({ error: 'Érvénytelen felhasználónév (3–24 karakter).' });
           return;
         }
 
         const banned = findBannedWordsInText(`${nextUsername} ${nextBio}`);
         if (banned.length > 0) {
-          if (newAvatar) safeUnlinkUpload(newAvatar);
-          if (newCover) safeUnlinkUpload(newCover);
+          if (newAvatar) void deleteUpload(newAvatar);
+          if (newCover) void deleteUpload(newCover);
           res.status(400).json({ error: 'A profiladatok tiltott kifejezést tartalmaznak.' });
           return;
         }
@@ -2421,8 +2400,8 @@ async function startServer() {
             .prepare('SELECT id FROM users WHERE LOWER(username) = LOWER(?) AND id != ?')
             .get(nextUsername, user.id);
           if (dup) {
-            if (newAvatar) safeUnlinkUpload(newAvatar);
-            if (newCover) safeUnlinkUpload(newCover);
+            if (newAvatar) void deleteUpload(newAvatar);
+            if (newCover) void deleteUpload(newCover);
             res.status(409).json({ error: 'Ez a felhasználónév már foglalt.' });
             return;
           }
@@ -2430,8 +2409,8 @@ async function startServer() {
 
         const finalAvatar = newAvatar ?? user.avatar_url;
         const finalCover = newCover ?? user.cover_url;
-        if (newAvatar && user.avatar_url) safeUnlinkUpload(user.avatar_url);
-        if (newCover && user.cover_url) safeUnlinkUpload(user.cover_url);
+        if (newAvatar && user.avatar_url) void deleteUpload(user.avatar_url);
+        if (newCover && user.cover_url) void deleteUpload(user.cover_url);
 
         const snowProfileTheme =
           typeof req.body.snowProfileTheme === 'string' &&
@@ -2446,8 +2425,8 @@ async function startServer() {
         const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id) as Record<string, unknown>;
         res.json({ user: sanitizeUser(updated) });
       } catch (err) {
-        if (newAvatar) safeUnlinkUpload(newAvatar);
-        if (newCover) safeUnlinkUpload(newCover);
+        if (newAvatar) void deleteUpload(newAvatar);
+        if (newCover) void deleteUpload(newCover);
         res.status(500).json({ error: err instanceof Error ? err.message : 'Profilfrissítési hiba.' });
       }
     }
@@ -3249,8 +3228,8 @@ async function startServer() {
       return;
     }
     db.prepare('UPDATE videos SET is_removed = 1 WHERE id = ?').run(videoId);
-    safeUnlinkUpload(video.video_url);
-    safeUnlinkUpload(video.thumbnail_url);
+    void deleteUpload(video.video_url);
+    void deleteUpload(video.thumbnail_url);
     logAdminAction(actor, 'ADMIN_VIDEO_REMOVED', 'video', videoId, 'Videó törölve adminisztrátor által');
     res.json({ ok: true });
   });
@@ -3366,8 +3345,8 @@ async function startServer() {
           | undefined;
         db.prepare('UPDATE videos SET is_removed = 1 WHERE id = ?').run(report.target_id);
         if (video) {
-          safeUnlinkUpload(video.video_url);
-          safeUnlinkUpload(video.thumbnail_url);
+          void deleteUpload(video.video_url);
+          void deleteUpload(video.thumbnail_url);
         }
       } else if (report.target_type === 'comment') {
         db.prepare('UPDATE comments SET is_deleted = 1 WHERE id = ? OR parent_comment_id = ?').run(
@@ -3462,8 +3441,8 @@ async function startServer() {
     '/api/admin/announcements',
     requirePermission('can_send_global_announcements'),
     announcementImageUpload.single('image'),
-    (req: AuthedRequest, res: Response) => {
-      const imageUrl = req.file ? `/uploads/community/${req.file.filename}` : '';
+    async (req: AuthedRequest, res: Response) => {
+      const imageUrl = req.file ? await uploadFile(req.file.buffer, 'community', req.file.originalname, req.file.mimetype) : '';
       try {
         const adminUser = req.authUser!;
         const title = typeof req.body.title === 'string' ? req.body.title.trim().slice(0, 120) : '';
@@ -3474,7 +3453,7 @@ async function startServer() {
         const expiresAt = typeof req.body.expiresAt === 'string' && req.body.expiresAt.trim() ? req.body.expiresAt.trim() : null;
 
         if (!title || !body) {
-          if (imageUrl) safeUnlinkUpload(imageUrl);
+          if (imageUrl) void deleteUpload(imageUrl);
           res.status(400).json({ error: 'Add meg a közlemény címét és szövegét.' });
           return;
         }
@@ -3497,7 +3476,7 @@ async function startServer() {
         logAdminAction(adminUser, 'ANNOUNCEMENT_CREATED', 'announcement', id, title);
         res.status(201).json({ id, imageUrl });
       } catch (err) {
-        if (imageUrl) safeUnlinkUpload(imageUrl);
+        if (imageUrl) void deleteUpload(imageUrl);
         res.status(500).json({ error: err instanceof Error ? err.message : 'Közlemény létrehozási hiba.' });
       }
     }
@@ -3507,8 +3486,8 @@ async function startServer() {
     '/api/admin/announcements/:id',
     requirePermission('can_send_global_announcements'),
     announcementImageUpload.single('image'),
-    (req: AuthedRequest, res: Response) => {
-      const newImageUrl = req.file ? `/uploads/community/${req.file.filename}` : null;
+    async (req: AuthedRequest, res: Response) => {
+      const newImageUrl = req.file ? await uploadFile(req.file.buffer, 'community', req.file.originalname, req.file.mimetype) : null;
       try {
         const adminUser = req.authUser!;
         const id = String(req.params.id);
@@ -3516,7 +3495,7 @@ async function startServer() {
           | Record<string, unknown>
           | undefined;
         if (!existing) {
-          if (newImageUrl) safeUnlinkUpload(newImageUrl);
+          if (newImageUrl) void deleteUpload(newImageUrl);
           res.status(404).json({ error: 'A közlemény nem található.' });
           return;
         }
@@ -3529,7 +3508,7 @@ async function startServer() {
 
         const finalImage = newImageUrl ?? String(existing.image_url ?? '');
         if (newImageUrl && existing.image_url) {
-          safeUnlinkUpload(String(existing.image_url));
+          void deleteUpload(String(existing.image_url));
         }
 
         db.prepare(
@@ -3539,7 +3518,7 @@ async function startServer() {
         logAdminAction(adminUser, 'ANNOUNCEMENT_UPDATED', 'announcement', id, title);
         res.json({ ok: true, imageUrl: finalImage });
       } catch (err) {
-        if (newImageUrl) safeUnlinkUpload(newImageUrl);
+        if (newImageUrl) void deleteUpload(newImageUrl);
         res.status(500).json({ error: err instanceof Error ? err.message : 'Közlemény frissítési hiba.' });
       }
     }
@@ -3566,7 +3545,7 @@ async function startServer() {
     const existing = db.prepare('SELECT image_url FROM announcements WHERE id = ?').get(id) as
       | { image_url?: string }
       | undefined;
-    if (existing?.image_url) safeUnlinkUpload(existing.image_url);
+    if (existing?.image_url) void deleteUpload(existing.image_url);
     db.prepare('DELETE FROM announcements WHERE id = ?').run(id);
     logAdminAction(actor, 'ANNOUNCEMENT_DELETED', 'announcement', id, 'Közlemény törölve');
     broadcastAll('announcement:deleted', { id });

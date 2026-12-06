@@ -1,17 +1,15 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
 import { Router } from 'express';
 import type { Response } from 'express';
 import multer from 'multer';
-import { db, getSetting, setSetting, studioDir } from '../db.ts';
+import { db, getSetting, setSetting } from '../db.ts';
 import {
   isSafeHttpOrUploadUrl,
   logAdminAction,
   requireOwner,
-  safeUnlinkUpload,
   sanitizeSvgMarkup,
 } from '../security.ts';
+import { uploadFile, deleteUpload } from '../storage.ts';
 import type { AuthedRequest } from '../security.ts';
 
 const ALLOWED_STUDIO_MIME = new Set([
@@ -23,20 +21,7 @@ const ALLOWED_STUDIO_MIME = new Set([
 ]);
 
 const studioUpload = multer({
-  storage: multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, studioDir),
-    filename: (_req, file, cb) => {
-      const extMap: Record<string, string> = {
-        'image/png': '.png',
-        'image/jpeg': '.jpg',
-        'image/webp': '.webp',
-        'image/gif': '.gif',
-        'image/svg+xml': '.svg',
-      };
-      const ext = extMap[file.mimetype] || '.png';
-      cb(null, `st_${crypto.randomUUID()}${ext}`);
-    },
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 8 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     if (ALLOWED_STUDIO_MIME.has(file.mimetype)) cb(null, true);
@@ -691,24 +676,25 @@ export function createStudioRouter() {
   });
 
   // ==================== ICON STUDIO & CUSTOM ICON UPLOAD ====================
-  router.post('/owner/studio/icons/upload', requireOwner, studioUpload.single('iconFile'), (req: AuthedRequest, res: Response) => {
+  router.post('/owner/studio/icons/upload', requireOwner, studioUpload.single('iconFile'), async (req: AuthedRequest, res: Response) => {
     const actor = req.authUser!;
     if (!req.file) {
       res.status(400).json({ error: 'Válassz ki egy PNG, JPG, WEBP vagy SVG ikont.' });
       return;
     }
 
-    const fileUrl = `/uploads/studio/${req.file.filename}`;
+    let fileUrl = '';
     let svgMarkup = '';
     if (req.file.mimetype === 'image/svg+xml') {
-      const raw = fs.readFileSync(req.file.path, 'utf8');
+      const raw = req.file.buffer.toString('utf8');
       svgMarkup = sanitizeSvgMarkup(raw);
       if (!svgMarkup) {
-        safeUnlinkUpload(fileUrl);
         res.status(400).json({ error: 'Érvénytelen SVG fájl.' });
         return;
       }
-      fs.writeFileSync(req.file.path, svgMarkup, 'utf8');
+      fileUrl = await uploadFile(Buffer.from(svgMarkup, 'utf8'), 'studio', req.file.originalname, 'image/svg+xml');
+    } else {
+      fileUrl = await uploadFile(req.file.buffer, 'studio', req.file.originalname, req.file.mimetype);
     }
 
     const mediaId = crypto.randomUUID();
@@ -896,22 +882,23 @@ export function createStudioRouter() {
   });
 
   // ==================== MEDIA LIBRARY ====================
-  router.post('/owner/studio/media', requireOwner, studioUpload.single('file'), (req: AuthedRequest, res: Response) => {
+  router.post('/owner/studio/media', requireOwner, studioUpload.single('file'), async (req: AuthedRequest, res: Response) => {
     const actor = req.authUser!;
     if (!req.file) {
       res.status(400).json({ error: 'Válassz ki egy képfájlt.' });
       return;
     }
-    const fileUrl = `/uploads/studio/${req.file.filename}`;
+    let fileUrl = '';
     if (req.file.mimetype === 'image/svg+xml') {
-      const raw = fs.readFileSync(req.file.path, 'utf8');
+      const raw = req.file.buffer.toString('utf8');
       const cleaned = sanitizeSvgMarkup(raw);
       if (!cleaned) {
-        safeUnlinkUpload(fileUrl);
         res.status(400).json({ error: 'Érvénytelen SVG fájl.' });
         return;
       }
-      fs.writeFileSync(req.file.path, cleaned, 'utf8');
+      fileUrl = await uploadFile(Buffer.from(cleaned, 'utf8'), 'studio', req.file.originalname, 'image/svg+xml');
+    } else {
+      fileUrl = await uploadFile(req.file.buffer, 'studio', req.file.originalname, req.file.mimetype);
     }
 
     const id = crypto.randomUUID();
@@ -954,7 +941,7 @@ export function createStudioRouter() {
       return;
     }
 
-    safeUnlinkUpload(item.file_url);
+    void deleteUpload(item.file_url);
     db.prepare('DELETE FROM studio_media WHERE id = ?').run(id);
     logAdminAction(actor, 'STUDIO_MEDIA_DELETED', 'studio_media', id, item.title);
     res.json({ ok: true });
@@ -1098,8 +1085,6 @@ export function createStudioRouter() {
     res.json({ ok: true });
   });
 
-  // Unused unused import guard
-  void path.basename;
 
   return router;
 }

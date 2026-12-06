@@ -2,18 +2,13 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import type { Response } from 'express';
 import multer from 'multer';
-import { awardUserProgress, communityMediaDir, db, grantBadgeIfNew } from '../db.ts';
+import { awardUserProgress, db, grantBadgeIfNew } from '../db.ts';
 import { findBannedWordsInText, optionalAuth, requireAuth } from '../security.ts';
+import { uploadFile } from '../storage.ts';
 import type { AuthedRequest } from '../security.ts';
 
 const communityUpload = multer({
-  storage: multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, communityMediaDir),
-    filename: (_req, file, cb) => {
-      const ext = file.mimetype === 'image/png' ? '.png' : file.mimetype === 'image/webp' ? '.webp' : '.jpg';
-      cb(null, `${crypto.randomUUID()}${ext}`);
-    },
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 6 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     if (['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.mimetype)) cb(null, true);
@@ -62,11 +57,11 @@ export function createCommunityRouter(
     });
   });
 
-  router.post('/wall', requireAuth, communityUpload.single('image'), (req: AuthedRequest, res: Response) => {
+  router.post('/wall', requireAuth, communityUpload.single('image'), async (req: AuthedRequest, res: Response) => {
     const user = req.authUser!;
     const content = typeof req.body.content === 'string' ? req.body.content.trim().slice(0, 600) : '';
     const clubId = typeof req.body.clubId === 'string' && req.body.clubId.trim() ? req.body.clubId.trim() : null;
-    const mediaUrl = req.file ? `/uploads/community/${req.file.filename}` : '';
+    const mediaUrl = req.file ? await uploadFile(req.file.buffer, 'community', req.file.originalname, req.file.mimetype) : '';
 
     if (!content && !mediaUrl) {
       res.status(400).json({ error: 'Írj bejegyzést vagy válassz képet.' });
@@ -227,11 +222,11 @@ export function createCommunityRouter(
     });
   });
 
-  router.post('/stories', requireAuth, communityUpload.single('image'), (req: AuthedRequest, res: Response) => {
+  router.post('/stories', requireAuth, communityUpload.single('image'), async (req: AuthedRequest, res: Response) => {
     const user = req.authUser!;
     const textContent = typeof req.body.textContent === 'string' ? req.body.textContent.trim().slice(0, 220) : '';
     const bgTheme = typeof req.body.bgTheme === 'string' ? req.body.bgTheme : 'winter';
-    const mediaUrl = req.file ? `/uploads/community/${req.file.filename}` : '';
+    const mediaUrl = req.file ? await uploadFile(req.file.buffer, 'community', req.file.originalname, req.file.mimetype) : '';
 
     if (!textContent && !mediaUrl) {
       res.status(400).json({ error: 'Adj meg szöveget vagy tölts fel képet a sztorihoz.' });

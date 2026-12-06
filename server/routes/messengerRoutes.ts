@@ -2,12 +2,12 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import type { Response } from 'express';
 import multer from 'multer';
-import { chatMediaDir, db, getSetting } from '../db.ts';
+import { db, getSetting } from '../db.ts';
+import { uploadFile, deleteUpload } from '../storage.ts';
 import {
   findBannedWordsInText,
   isUserOnline,
   requireAuth,
-  safeUnlinkUpload,
 } from '../security.ts';
 import type { AuthedRequest } from '../security.ts';
 import { emitToGroup, emitToUser, isUserSocketOnline } from '../ws.ts';
@@ -103,10 +103,7 @@ function resolveChatMediaType(mimeRaw: string, isVoiceHint = false): 'image' | '
 }
 
 const chatUpload = multer({
-  storage: multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, chatMediaDir),
-    filename: (_req, file, cb) => cb(null, `${crypto.randomUUID()}${chatExt(file.mimetype, file.originalname)}`),
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 25 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     const mime = normalizeMime(file.mimetype);
@@ -119,10 +116,7 @@ const chatUpload = multer({
 });
 
 const groupAvatarUpload = multer({
-  storage: multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, chatMediaDir),
-    filename: (_req, file, cb) => cb(null, `grp_${crypto.randomUUID()}${chatExt(file.mimetype)}`),
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     if (IMAGE_MIME.has(normalizeMime(file.mimetype))) cb(null, true);
@@ -513,10 +507,10 @@ export function createMessengerRouter(
   });
 
   // Send direct message (text + optional image/video/voice audio/document file + replyToId)
-  router.post('/messages/:partnerId', requireAuth, chatUpload.single('media'), (req: AuthedRequest, res: Response) => {
+  router.post('/messages/:partnerId', requireAuth, chatUpload.single('media'), async (req: AuthedRequest, res: Response) => {
     const user = req.authUser!;
     if (getSetting('lock_messages') === '1' && !(['owner', 'admin'].includes(user.role) && req.adminElevated)) {
-      if (req.file) safeUnlinkUpload(`/uploads/chat/${req.file.filename}`);
+      if (req.file) void deleteUpload(`/uploads/chat/${req.file.filename}`);
       res.status(503).json({ error: 'Vészhelyzeti zár: az üzenetküldés ideiglenesen le van tiltva.' });
       return;
     }
@@ -527,7 +521,7 @@ export function createMessengerRouter(
     const durationSec = Math.max(0, Math.min(600, Number(req.body.durationSec ?? 0) || 0));
 
     if (isVoiceHint && getSetting('feature_voice_enabled') === '0') {
-      if (req.file) safeUnlinkUpload(`/uploads/chat/${req.file.filename}`);
+      if (req.file) void deleteUpload(`/uploads/chat/${req.file.filename}`);
       res.status(403).json({ error: 'A hangüzenetek küldése jelenleg ki van kapcsolva.' });
       return;
     }
@@ -539,13 +533,13 @@ export function createMessengerRouter(
         .prepare('SELECT id, name, image_url FROM stickers WHERE id = ? AND is_removed = 0')
         .get(stickerId) as { id: string; name: string; image_url: string } | undefined;
       if (!stickerRow) {
-        if (req.file) safeUnlinkUpload(`/uploads/chat/${req.file.filename}`);
+        if (req.file) void deleteUpload(`/uploads/chat/${req.file.filename}`);
         res.status(404).json({ error: 'A kiválasztott matrica nem található.' });
         return;
       }
     }
 
-    const mediaUrl = req.file ? `/uploads/chat/${req.file.filename}` : stickerRow ? stickerRow.image_url : '';
+    const mediaUrl = req.file ? await uploadFile(req.file.buffer, 'chat', req.file.originalname, req.file.mimetype) : stickerRow ? stickerRow.image_url : '';
     const mediaType = req.file ? resolveChatMediaType(req.file.mimetype, isVoiceHint) : stickerRow ? 'sticker' : '';
     const attachmentName = req.file
       ? req.file.originalname.replace(/[^\w.\-áéíóöőúüűÁÉÍÓÖŐÚÜŰ ]/g, '').slice(0, 120)
@@ -559,12 +553,12 @@ export function createMessengerRouter(
       return;
     }
     if (content.length > 2000) {
-      if (mediaUrl) safeUnlinkUpload(mediaUrl);
+      if (mediaUrl) void deleteUpload(mediaUrl);
       res.status(400).json({ error: 'Az üzenet legfeljebb 2000 karakter lehet.' });
       return;
     }
     if (partnerId === user.id) {
-      if (mediaUrl) safeUnlinkUpload(mediaUrl);
+      if (mediaUrl) void deleteUpload(mediaUrl);
       res.status(400).json({ error: 'Saját magadnak nem küldhetsz üzenetet.' });
       return;
     }
@@ -573,18 +567,18 @@ export function createMessengerRouter(
       .prepare('SELECT id, allow_dms, who_can_dm FROM users WHERE id = ? AND is_banned = 0 AND is_locked = 0')
       .get(partnerId) as { id: string; allow_dms: number; who_can_dm?: string } | undefined;
     if (!partner) {
-      if (mediaUrl) safeUnlinkUpload(mediaUrl);
+      if (mediaUrl) void deleteUpload(mediaUrl);
       res.status(404).json({ error: 'A címzett nem található.' });
       return;
     }
     if (isBlocked(user.id, partnerId)) {
-      if (mediaUrl) safeUnlinkUpload(mediaUrl);
+      if (mediaUrl) void deleteUpload(mediaUrl);
       res.status(403).json({ error: 'Letiltás miatt nem küldhetsz üzenetet ennek a felhasználónak.' });
       return;
     }
     const dmPolicy = partner.who_can_dm || (partner.allow_dms === 0 ? 'nobody' : 'everyone');
     if (partner.allow_dms === 0 || dmPolicy === 'nobody') {
-      if (mediaUrl) safeUnlinkUpload(mediaUrl);
+      if (mediaUrl) void deleteUpload(mediaUrl);
       res.status(403).json({ error: 'Ez a felhasználó kikapcsolta a privát üzenetek fogadását.' });
       return;
     }
@@ -597,7 +591,7 @@ export function createMessengerRouter(
         )
         .get(user.id, partnerId, partnerId, user.id);
       if (!areFriends) {
-        if (mediaUrl) safeUnlinkUpload(mediaUrl);
+        if (mediaUrl) void deleteUpload(mediaUrl);
         res.status(403).json({ error: 'Ez a felhasználó csak barátoktól fogad privát üzenetet.' });
         return;
       }
@@ -605,7 +599,7 @@ export function createMessengerRouter(
 
     const banned = findBannedWordsInText(content);
     if (banned.length > 0) {
-      if (mediaUrl) safeUnlinkUpload(mediaUrl);
+      if (mediaUrl) void deleteUpload(mediaUrl);
       res.status(400).json({ error: 'Az üzenet tiltott kifejezést tartalmaz.' });
       return;
     }
@@ -763,7 +757,7 @@ export function createMessengerRouter(
         res.status(403).json({ error: 'Csak a saját üzenetedet törölheted.' });
         return;
       }
-      if (dm.media_url) safeUnlinkUpload(dm.media_url);
+      if (dm.media_url) void deleteUpload(dm.media_url);
       db.prepare(
         "UPDATE messages SET is_deleted = 1, content = '', media_url = '', media_type = '', attachment_name = '' WHERE id = ?"
       ).run(msgId);
@@ -786,7 +780,7 @@ export function createMessengerRouter(
       res.status(403).json({ error: 'Csak a saját üzenetedet törölheted.' });
       return;
     }
-    if (gm.media_url) safeUnlinkUpload(gm.media_url);
+    if (gm.media_url) void deleteUpload(gm.media_url);
     db.prepare(
       "UPDATE group_messages SET is_deleted = 1, content = '', media_url = '', media_type = '', attachment_name = '' WHERE id = ?"
     ).run(msgId);
@@ -1103,10 +1097,10 @@ export function createMessengerRouter(
     res.status(201).json({ id: groupId, name, description });
   });
 
-  router.post('/groups/:id/avatar', requireAuth, groupAvatarUpload.single('avatar'), (req: AuthedRequest, res: Response) => {
+  router.post('/groups/:id/avatar', requireAuth, groupAvatarUpload.single('avatar'), async (req: AuthedRequest, res: Response) => {
     const user = req.authUser!;
     const groupId = String(req.params.id);
-    const avatarUrl = req.file ? `/uploads/chat/${req.file.filename}` : '';
+    const avatarUrl = req.file ? await uploadFile(req.file.buffer, 'chat', req.file.originalname, req.file.mimetype) : '';
     if (!avatarUrl) {
       res.status(400).json({ error: 'Válassz egy képfájlt.' });
       return;
@@ -1116,7 +1110,7 @@ export function createMessengerRouter(
       .prepare('SELECT role FROM chat_group_members WHERE group_id = ? AND user_id = ?')
       .get(groupId, user.id) as { role: string } | undefined;
     if (!member) {
-      safeUnlinkUpload(avatarUrl);
+      void deleteUpload(avatarUrl);
       res.status(403).json({ error: 'Nem vagy tagja ennek a csoportnak.' });
       return;
     }
@@ -1124,7 +1118,7 @@ export function createMessengerRouter(
     const oldGroup = db.prepare('SELECT avatar_url FROM chat_groups WHERE id = ?').get(groupId) as
       | { avatar_url: string }
       | undefined;
-    if (oldGroup?.avatar_url) safeUnlinkUpload(oldGroup.avatar_url);
+    if (oldGroup?.avatar_url) void deleteUpload(oldGroup.avatar_url);
 
     db.prepare('UPDATE chat_groups SET avatar_url = ? WHERE id = ?').run(avatarUrl, groupId);
     res.json({ ok: true, avatarUrl });
@@ -1282,10 +1276,10 @@ export function createMessengerRouter(
     });
   });
 
-  router.post('/groups/:id/messages', requireAuth, chatUpload.single('media'), (req: AuthedRequest, res: Response) => {
+  router.post('/groups/:id/messages', requireAuth, chatUpload.single('media'), async (req: AuthedRequest, res: Response) => {
     const user = req.authUser!;
     if (getSetting('lock_messages') === '1' && !(['owner', 'admin'].includes(user.role) && req.adminElevated)) {
-      if (req.file) safeUnlinkUpload(`/uploads/chat/${req.file.filename}`);
+      if (req.file) void deleteUpload(`/uploads/chat/${req.file.filename}`);
       res.status(503).json({ error: 'Vészhelyzeti zár: a csoportos üzenetküldés ideiglenesen le van tiltva.' });
       return;
     }
@@ -1296,7 +1290,7 @@ export function createMessengerRouter(
     const durationSec = Math.max(0, Math.min(600, Number(req.body.durationSec ?? 0) || 0));
 
     if (isVoiceHint && getSetting('feature_voice_enabled') === '0') {
-      if (req.file) safeUnlinkUpload(`/uploads/chat/${req.file.filename}`);
+      if (req.file) void deleteUpload(`/uploads/chat/${req.file.filename}`);
       res.status(403).json({ error: 'A hangüzenetek küldése jelenleg ki van kapcsolva.' });
       return;
     }
@@ -1308,13 +1302,13 @@ export function createMessengerRouter(
         .prepare('SELECT id, name, image_url FROM stickers WHERE id = ? AND is_removed = 0')
         .get(stickerId) as { id: string; name: string; image_url: string } | undefined;
       if (!stickerRow) {
-        if (req.file) safeUnlinkUpload(`/uploads/chat/${req.file.filename}`);
+        if (req.file) void deleteUpload(`/uploads/chat/${req.file.filename}`);
         res.status(404).json({ error: 'A kiválasztott matrica nem található.' });
         return;
       }
     }
 
-    const mediaUrl = req.file ? `/uploads/chat/${req.file.filename}` : stickerRow ? stickerRow.image_url : '';
+    const mediaUrl = req.file ? await uploadFile(req.file.buffer, 'chat', req.file.originalname, req.file.mimetype) : stickerRow ? stickerRow.image_url : '';
     const mediaType = req.file ? resolveChatMediaType(req.file.mimetype, isVoiceHint) : stickerRow ? 'sticker' : '';
     const attachmentName = req.file
       ? req.file.originalname.replace(/[^\w.\-áéíóöőúüűÁÉÍÓÖŐÚÜŰ ]/g, '').slice(0, 120)
@@ -1327,7 +1321,7 @@ export function createMessengerRouter(
       .prepare('SELECT 1 FROM chat_group_members WHERE group_id = ? AND user_id = ?')
       .get(groupId, user.id);
     if (!isMember) {
-      if (mediaUrl && !stickerRow) safeUnlinkUpload(mediaUrl);
+      if (mediaUrl && !stickerRow) void deleteUpload(mediaUrl);
       res.status(403).json({ error: 'Nem vagy tagja ennek a csoportnak.' });
       return;
     }
@@ -1337,12 +1331,12 @@ export function createMessengerRouter(
       return;
     }
     if (content.length > 2000) {
-      if (mediaUrl && !stickerRow) safeUnlinkUpload(mediaUrl);
+      if (mediaUrl && !stickerRow) void deleteUpload(mediaUrl);
       res.status(400).json({ error: 'Az üzenet legfeljebb 2000 karakter lehet.' });
       return;
     }
     if (findBannedWordsInText(content).length > 0) {
-      if (mediaUrl && !stickerRow) safeUnlinkUpload(mediaUrl);
+      if (mediaUrl && !stickerRow) void deleteUpload(mediaUrl);
       res.status(400).json({ error: 'Az üzenet tiltott kifejezést tartalmaz.' });
       return;
     }
