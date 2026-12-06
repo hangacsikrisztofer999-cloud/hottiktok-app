@@ -92,7 +92,10 @@ export function usePWAInstall() {
   };
 
   // A böngésző néha csak később (service worker aktiválás után) adja a telepítőt.
-  const hasPrompt = useCallback(() => Boolean(promptRef.current), []);
+  const hasPrompt = useCallback(() => {
+    const installWindow = window as Window & { __hotiktokInstallPrompt?: BeforeInstallPromptEvent | null };
+    return Boolean(promptRef.current || installWindow.__hotiktokInstallPrompt);
+  }, []);
 
   return {
     canPrompt: Boolean(deferredPrompt),

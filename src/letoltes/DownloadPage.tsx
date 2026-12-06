@@ -22,6 +22,27 @@ import { usePWAInstall } from '../hooks/usePWAInstall';
 export function DownloadPage() {
   const { isInstalled, isIOS, isInAppBrowser, hasPrompt, install } = usePWAInstall();
 
+  // Service worker törlése és újratöltés – a régi cache felülírásához
+  const clearCacheAndReload = async () => {
+    try {
+      if ('serviceWorker' in navigator) {
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        for (const reg of registrations) {
+          await reg.unregister();
+        }
+      }
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        for (const key of keys) {
+          await caches.delete(key);
+        }
+      }
+    } catch {
+      // ignore
+    }
+    window.location.reload();
+  };
+
   // Böngésző detektálás
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
   const isSafari = /Safari/.test(ua) && !/Chrome|CriOS|FxiOS|EdgiOS/.test(ua);
@@ -170,8 +191,68 @@ export function DownloadPage() {
         },
       ];
 
+  // Teljes képernyős telepítő overlay – egy koppintással telepít
+  const [overlayVisible, setOverlayVisible] = useState(!installed && !isIOS);
+
+  const handleOverlayTap = async () => {
+    setOverlayVisible(false);
+    if (hasPrompt()) {
+      setInstalling(true);
+      const accepted = await install();
+      setInstalling(false);
+      if (accepted) {
+        setInstalledNow(true);
+      } else {
+        scrollToSteps();
+      }
+    } else {
+      // Ha nincs prompt, várunk rá 5 másodpercig
+      setInstalling(true);
+      for (let i = 0; i < 20; i++) {
+        await new Promise((r) => window.setTimeout(r, 250));
+        if (hasPrompt()) {
+          const accepted = await install();
+          setInstalling(false);
+          if (accepted) setInstalledNow(true);
+          else scrollToSteps();
+          return;
+        }
+      }
+      setInstalling(false);
+      scrollToSteps();
+    }
+  };
+
   return (
     <div className="min-h-dvh bg-[#F0F7FF] text-slate-900">
+
+      {/* Teljes képernyős telepítő overlay */}
+      {overlayVisible && !installed && (
+        <div
+          className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-sky-500 px-6 text-center text-white"
+          onClick={() => void handleOverlayTap()}
+        >
+          <img src="/pwa-192x192.png" alt="HóTikTok" className="mb-6 h-24 w-24 rounded-2xl shadow-2xl" />
+          <h2 className="text-3xl font-extrabold">HóTikTok telepítése</h2>
+          <p className="mt-3 max-w-xs text-lg opacity-90">
+            Koppints bárhova a képernyőn a telepítéshez
+          </p>
+          <div className="mt-8 animate-bounce text-4xl">⬇️</div>
+          <p className="mt-6 text-sm opacity-70">
+            Ha nem történik semmi, görgess le a részletes útmutatóhoz
+          </p>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setOverlayVisible(false);
+            }}
+            className="mt-4 rounded-full bg-white/20 px-4 py-2 text-sm font-semibold"
+          >
+            Bezárás
+          </button>
+        </div>
+      )}
       {/* Felső sáv */}
       <header className="border-b border-sky-200/80 bg-white/80 backdrop-blur">
         <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-5 py-3.5">
@@ -366,6 +447,13 @@ export function DownloadPage() {
             >
               <Share2 className="h-4 w-4" />
               Megosztás
+            </button>
+            <button
+              type="button"
+              onClick={() => void clearCacheAndReload()}
+              className="inline-flex min-h-[36px] items-center gap-2 rounded-xl border border-red-300 bg-red-50 px-3 text-xs font-bold text-red-700 hover:bg-red-100"
+            >
+              🔄 Cache törlése és újratöltés
             </button>
           </div>
         </div>
