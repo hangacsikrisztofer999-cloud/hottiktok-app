@@ -77,13 +77,30 @@ export function DownloadPage() {
     window.location.href = '/';
   };
 
+  const shareUrl = window.location.origin + '/letoltes';
   const copyLink = async () => {
     try {
-      await navigator.clipboard.writeText(window.location.origin);
+      await navigator.clipboard.writeText(shareUrl);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2500);
     } catch {
-      window.prompt('Másold ki ezt a hivatkozást:', window.location.origin);
+      window.prompt('Másold ki ezt a hivatkozást:', shareUrl);
+    }
+  };
+
+  const shareLink = async () => {
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: 'HóTikTok letöltése',
+          text: 'Telepítsd a HóTikTokot a telefonodra ingyen!',
+          url: shareUrl,
+        });
+      } catch {
+        // felhasználó megszakította
+      }
+    } else {
+      await copyLink();
     }
   };
 
@@ -287,6 +304,14 @@ export function DownloadPage() {
             >
               {copied ? <CheckCircle2 className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
               {copied ? 'Kimásolva' : 'Link másolása'}
+            </button>
+            <button
+              type="button"
+              onClick={() => void shareLink()}
+              className="inline-flex min-h-[36px] items-center gap-2 rounded-xl bg-sky-500 px-3 text-xs font-bold text-white hover:bg-sky-600"
+            >
+              <Share2 className="h-4 w-4" />
+              Megosztás
             </button>
           </div>
         </div>
