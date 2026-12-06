@@ -13,6 +13,7 @@ export default defineConfig(() => {
           main: path.resolve(import.meta.dirname, 'index.html'),
           owner: path.resolve(import.meta.dirname, 'owner.html'),
           letoltes: path.resolve(import.meta.dirname, 'letoltes.html'),
+          letoltesEgyedi: path.resolve(import.meta.dirname, 'public/letoltes-egyedi.html'),
         },
       },
     },
