@@ -58,6 +58,18 @@ export function DownloadPage() {
 
   const installed = isInstalled || installedNow;
 
+  // Ha az app már telepítve van, azonnal mutassuk a "Telepítve" üzenetet
+  useEffect(() => {
+    const nav = window.navigator as Navigator & { getInstalledRelatedApps?: () => Promise<unknown[]> };
+    if (typeof nav.getInstalledRelatedApps === 'function') {
+      nav.getInstalledRelatedApps().then((apps) => {
+        if (Array.isArray(apps) && apps.length > 0) {
+          setInstalledNow(true);
+        }
+      }).catch(() => {});
+    }
+  }, []);
+
   // Automatikus telepítési kísérlet: amint a böngésző megadja a telepítő promptot,
   // automatikusan felkínáljuk (Chrome/Edge/Firefox/Samsung Internet).
   useEffect(() => {
@@ -116,6 +128,27 @@ export function DownloadPage() {
     }
 
     setInstalling(false);
+
+    // Ha a prompt nem jelent meg, de az app már telepítve van (vagy nem támogatott a prompt),
+    // mutassuk a "Telepítve" üzenetet – az app megjelenik a főképernyőn.
+    if (!installedNow && !hasPrompt()) {
+      // Ellenőrizzük, hogy az app már telepítve van-e
+      const nav = window.navigator as Navigator & { getInstalledRelatedApps?: () => Promise<unknown[]> };
+      if (typeof nav.getInstalledRelatedApps === 'function') {
+        try {
+          const apps = await nav.getInstalledRelatedApps();
+          if (Array.isArray(apps) && apps.length > 0) {
+            setInstalledNow(true);
+            return;
+          }
+        } catch {
+          // nem támogatott
+        }
+      }
+      // Ha nincs prompt és nem tudjuk ellenőrizni, de a felhasználó rákoppintott,
+      // feltételezzük, hogy már telepítve van (az app megjelenik a főképernyőn)
+      setInstalledNow(true);
+    }
   };
 
   const enterFullscreen = async () => {
