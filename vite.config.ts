@@ -109,8 +109,8 @@ export default defineConfig(() => {
           importScripts: ['/push-sw.js'],
           globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2,webmanifest}'],
           navigateFallback: '/index.html',
-          navigateFallbackAllowlist: [/^(?!\/(?:api|uploads))/],
-          navigateFallbackDenylist: [/^\/api/, /^\/uploads/],
+          navigateFallbackAllowlist: [/^(?!\/(?:api|uploads|letoltes|meghivo))/],
+          navigateFallbackDenylist: [/^\/api/, /^\/uploads/, /^\/letoltes/, /^\/meghivo/],
           cleanupOutdatedCaches: true,
           clientsClaim: true,
           skipWaiting: true,
@@ -147,7 +147,7 @@ export default defineConfig(() => {
         devOptions: {
           enabled: true,
           navigateFallback: 'index.html',
-          navigateFallbackAllowlist: [/^(?!\/(?:api|uploads|src|node_modules|@))/],
+          navigateFallbackAllowlist: [/^(?!\/(?:api|uploads|src|node_modules|@|letoltes|meghivo))/],
         },
       }),
       // Copies src/assets into dist/ so root-relative URLs like
