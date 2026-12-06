@@ -3774,3 +3774,4 @@ startServer().catch((err) => {
   process.exit(1);
 });
  
+// rebuild trigger
