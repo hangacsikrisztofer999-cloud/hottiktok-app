@@ -81,7 +81,11 @@ if (tursoUrl && tursoToken) {
 }
 export const db = new Database(dbPath, dbOptions);
 
-db.exec('PRAGMA foreign_keys = ON;');
+try {
+  db.exec('PRAGMA foreign_keys = ON;');
+} catch (err) {
+  console.error('PRAGMA foreign_keys error (non-fatal):', err);
+}
 
 // Initial sync on startup if Turso is configured
 if (tursoUrl && tursoToken) {
