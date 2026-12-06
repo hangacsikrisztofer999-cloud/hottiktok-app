@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>HóTikTok Letöltés – Készítette: Krisztofer</title>
+  <meta name="description" content="A HóTikTok telepítése telefonra – egyszerű lépések, minden böngészőben. Készítette: Krisztofer." />
+  <meta name="theme-color" content="#0B1D3A" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background: linear-gradient(180deg, #0B1D3A 0%, #1a3a6b 30%, #2d5a8e 60%, #87CEEB 100%);
+      min-height: 100vh;
+      color: #fff;
+      overflow-x: hidden;
+    }
+    .snowflake {
+      position: fixed;
+      top: -10px;
+      color: rgba(255,255,255,0.8);
+      font-size: 1em;
+      pointer-events: none;
+      z-index: 1;
+      animation: fall linear infinite;
+    }
+    @keyframes fall {
+      0% { transform: translateY(-10px) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(100vh) rotate(360deg); opacity: 0.3; }
+    }
+    .container {
+      max-width: 480px;
+      margin: 0 auto;
+      padding: 20px;
+      position: relative;
+      z-index: 2;
+    }
+    .header {
+      text-align: center;
+      padding: 30px 0 20px;
+    }
+    .logo {
+      width: 80px;
+      height: 80px;
+      border-radius: 20px;
+      margin: 0 auto 16px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+    }
+    .title {
+      font-family: 'Outfit', sans-serif;
+      font-size: 28px;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+    .subtitle {
+      font-size: 14px;
+      opacity: 0.85;
+      line-height: 1.5;
+    }
+    .card {
+      background: rgba(255,255,255,0.12);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 20px;
+      padding: 24px;
+      margin: 20px 0;
+    }
+    .install-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      width: 100%;
+      padding: 18px 24px;
+      background: linear-gradient(135deg, #38bdf8, #0284c7);
+      color: #fff;
+      border: none;
+      border-radius: 16px;
+      font-size: 18px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(56,189,248,0.4);
+      transition: transform 0.2s, box-shadow 0.2s;
+      font-family: 'Outfit', sans-serif;
+    }
+    .install-btn:active {
+      transform: scale(0.98);
+    }
+    .install-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .hint {
+      background: rgba(251,191,36,0.15);
+      border: 1px solid rgba(251,191,36,0.3);
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-top: 16px;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .hint strong { color: #fbbf24; }
+    .features {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 12px;
+      margin-top: 16px;
+    }
+    .feature {
+      text-align: center;
+      padding: 12px 8px;
+    }
+    .feature-icon { font-size: 24px; margin-bottom: 6px; }
+    .feature-title { font-size: 12px; font-weight: 700; margin-bottom: 4px; }
+    .feature-desc { font-size: 10px; opacity: 0.8; line-height: 1.3; }
+    .footer {
+      text-align: center;
+      padding: 30px 0 20px;
+      font-size: 12px;
+      opacity: 0.7;
+    }
+    .footer .author {
+      font-weight: 700;
+      opacity: 1;
+    }
+    .success {
+      display: none;
+      text-align: center;
+      padding: 20px;
+    }
+    .success.show { display: block; }
+    .success-icon { font-size: 48px; margin-bottom: 12px; }
+    .success-title { font-size: 20px; font-weight: 700; margin-bottom: 8px; }
+    .success-desc { font-size: 14px; opacity: 0.85; }
+    .share-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 16px;
+    }
+    .share-btn {
+      flex: 1;
+      padding: 12px;
+      background: rgba(255,255,255,0.15);
+      border: 1px solid rgba(255,255,255,0.25);
+      border-radius: 12px;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+    }
+    .share-btn:active { background: rgba(255,255,255,0.25); }
+  </style>
+</head>
+<body>
+  <div class="snowflakes" id="snowflakes"></div>
+  <div class="container">
+    <div class="header">
+      <img src="/pwa-192x192.png" alt="HóTikTok" class="logo" />
+      <h1 class="title">HóTikTok</h1>
+      <p class="subtitle">Téli közösségi videómegosztó<br/>Telepítsd a telefonodra – ingyenes</p>
+    </div>
+
+    <div class="card" id="installCard">
+      <button class="install-btn" id="installBtn" onclick="doInstall()">
+        <span style="font-size:22px">⬇️</span>
+        <span id="installText">Letöltés a telefonra</span>
+      </button>
+
+      <div class="hint" id="iosHint" style="display:none;">
+        <strong>iPhone-on:</strong> Koppints a Megosztás ikonra (□↑), majd válaszd a „Hozzáadás a Főképernyőhöz” pontot.
+      </div>
+
+      <div class="hint" id="inAppHint" style="display:none;">
+        <strong>Beépített böngészőben vagy.</strong> Másold ki a linket és nyisd meg Chrome-ban vagy Safari-ban.
+      </div>
+
+      <div class="success" id="successMsg">
+        <div class="success-icon">✅</div>
+        <div class="success-title">Telepítve!</div>
+        <div class="success-desc">Keresd a főképernyőn a HóTikTok ikont.</div>
+      </div>
+    </div>
+
+    <div class="features">
+      <div class="feature">
+        <div class="feature-icon">📱</div>
+        <div class="feature-title">Saját ikon</div>
+        <div class="feature-desc">Egy koppintással indul</div>
+      </div>
+      <div class="feature">
+        <div class="feature-icon">⚡</div>
+        <div class="feature-title">Gyors</div>
+        <div class="feature-desc">Offline is megnyílik</div>
+      </div>
+      <div class="feature">
+        <div class="feature-icon">🔒</div>
+        <div class="feature-title">Biztonságos</div>
+        <div class="feature-desc">HTTPS, fiók nélkül</div>
+      </div>
+    </div>
+
+    <div class="share-row">
+      <button class="share-btn" onclick="copyLink()">🔗 Link másolása</button>
+      <button class="share-btn" onclick="shareLink()">📤 Megosztás</button>
+    </div>
+
+    <div class="footer">
+      <span class="author">❄️ Készítette: Krisztofer ❄️</span>
+    </div>
+  </div>
+
+  <script>
+    // Hópelyhek generálása
+    (function() {
+      var container = document.getElementById('snowflakes');
+      for (var i = 0; i < 40; i++) {
+        var flake = document.createElement('div');
+        flake.className = 'snowflake';
+        flake.textContent = '❄';
+        flake.style.left = Math.random() * 100 + 'vw';
+        flake.style.animationDuration = (Math.random() * 5 + 5) + 's';
+        flake.style.animationDelay = Math.random() * 5 + 's';
+        flake.style.fontSize = (Math.random() * 12 + 8) + 'px';
+        container.appendChild(flake);
+      }
+    })();
+
+    var deferredPrompt = null;
+    var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+    var isInApp = /FBAN|FBAV|FB_IAB|Instagram|Line\/|MicroMessenger|musical_ly|BytedanceWebview|TikTok|Snapchat|Pinterest/i.test(navigator.userAgent);
+
+    // beforeinstallprompt elkapása
+    window.addEventListener('beforeinstallprompt', function(e) {
+      e.preventDefault();
+      deferredPrompt = e;
+      document.getElementById('installText').textContent = 'Letöltés a telefonra';
+    });
+
+    window.addEventListener('appinstalled', function() {
+      document.getElementById('successMsg').classList.add('show');
+      document.getElementById('installCard').querySelector('.install-btn').style.display = 'none';
+    });
+
+    // iOS hint
+    if (isIOS) {
+      document.getElementById('iosHint').style.display = 'block';
+    }
+    // In-app browser hint
+    if (isInApp) {
+      document.getElementById('inAppHint').style.display = 'block';
+    }
+
+    async function doInstall() {
+      if (isIOS) {
+        // iOS: nem lehet automatikusan telepíteni
+        document.getElementById('iosHint').style.display = 'block';
+        return;
+      }
+      if (isInApp) {
+        document.getElementById('inAppHint').style.display = 'block';
+        return;
+      }
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        var choice = await deferredPrompt.userChoice;
+        if (choice.outcome === 'accepted') {
+          document.getElementById('successMsg').classList.add('show');
+          document.getElementById('installCard').querySelector('.install-btn').style.display = 'none';
+        }
+        deferredPrompt = null;
+      } else {
+        // Várunk a prompt-ra
+        document.getElementById('installText').textContent = 'Telepítő előkészítése…';
+        for (var i = 0; i < 20; i++) {
+          await new Promise(function(r) { setTimeout(r, 250); });
+          if (deferredPrompt) {
+            deferredPrompt.prompt();
+            var choice = await deferredPrompt.userChoice;
+            if (choice.outcome === 'accepted') {
+              document.getElementById('successMsg').classList.add('show');
+              document.getElementById('installCard').querySelector('.install-btn').style.display = 'none';
+            }
+            deferredPrompt = null;
+            document.getElementById('installText').textContent = 'Letöltés a telefonra';
+            return;
+          }
+        }
+        document.getElementById('installText').textContent = 'Letöltés a telefonra';
+        // Ha még mindig nincs prompt, mutassuk az iOS hint-et
+        document.getElementById('iosHint').style.display = 'block';
+      }
+    }
+
+    function copyLink() {
+      var url = window.location.origin + '/letoltes-egyedi';
+      navigator.clipboard.writeText(url).then(function() {
+        var btn = event.target.closest('button');
+        btn.textContent = '✅ Kimásolva';
+        setTimeout(function() { btn.textContent = '🔗 Link másolása'; }, 2500);
+      }).catch(function() {
+        window.prompt('Másold ki:', url);
+      });
+    }
+
+    function shareLink() {
+      var url = window.location.origin + '/letoltes-egyedi';
+      if (navigator.share) {
+        navigator.share({ title: 'HóTikTok letöltése', text: 'Telepítsd a HóTikTokot!', url: url });
+      } else {
+        copyLink();
+      }
+    }
+  </script>
+</body>
+</html>

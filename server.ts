@@ -3719,6 +3719,17 @@ async function startServer() {
       }
     });
 
+    // Egyedi letöltő oldal (havas téma)
+    app.get(['/letoltes-egyedi', '/letoltes-egyedi/'], (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      const downloadFile = path.join(process.cwd(), 'public', 'letoltes-egyedi.html');
+      if (fs.existsSync(downloadFile)) {
+        res.sendFile(downloadFile);
+      } else {
+        res.redirect('/letoltes');
+      }
+    });
+
     app.get('*', (_req, res) => {
       const indexFile = path.join(distDir, 'index.html');
       if (fs.existsSync(indexFile)) {
