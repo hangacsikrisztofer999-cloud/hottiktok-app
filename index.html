@@ -48,21 +48,32 @@
     <script>
       // Verzió-ellenőrzés: ha régi verzió, cache törlése és újratöltés
       (function() {
-        var V = '2026-12-06-v3';
+        var V = '2026-12-06-v4';
         try {
           if (localStorage.getItem('hotiktok_ver') !== V) {
             localStorage.setItem('hotiktok_ver', V);
+            var promises = [];
             if ('serviceWorker' in navigator) {
-              navigator.serviceWorker.getRegistrations().then(function(regs) {
-                regs.forEach(function(r) { r.unregister(); });
-                if ('caches' in window) {
-                  caches.keys().then(function(keys) {
-                    keys.forEach(function(k) { caches.delete(k); });
-                  });
-                }
-                window.location.reload();
-              });
+              promises.push(navigator.serviceWorker.getRegistrations().then(function(regs) {
+                return Promise.all(regs.map(function(r) { return r.unregister(); }));
+              }));
             }
+            if ('caches' in window) {
+              promises.push(caches.keys().then(function(keys) {
+                return Promise.all(keys.map(function(k) { return caches.delete(k); }));
+              }));
+            }
+            Promise.all(promises).then(function() {
+              setTimeout(function() {
+                // Ha nem a főoldalon vagyunk, navigáljunk az eredeti URL-re
+                var path = window.location.pathname;
+                if (path && path !== '/' && path !== '/index.html') {
+                  window.location.href = path;
+                } else {
+                  window.location.reload();
+                }
+              }, 500);
+            });
           }
         } catch(e) {}
       })();
