@@ -480,18 +480,16 @@ function HoTikTokAppShell() {
     return () => clearInterval(timer);
   }, [fetchPlatformState]);
 
-  // Be nem jelentkezett látogatónál a belépő/regisztrációs panel jelenjen meg először,
-  // ne az üres hírfolyam és a feltöltés. Bezárható, utána vendégként is böngészhető.
+  // Be nem jelentkezett látogatónál a belépő/regisztrációs panel csak manuálisan nyitható meg,
+  // hogy a letöltés és a böngészés ne legyen blokkolva. Vendégként is böngészhető.
   useEffect(() => {
     if (guestAuthPrompted || authModalMode || currentUser || showWelcome || isInviteRoute || bootSplash) return;
     const params = new URLSearchParams(window.location.search);
-    // Megosztott mélylinknél ne takarjuk el a tartalmat
-    if (params.get('video') || params.get('page') || params.get('nav')) return;
-    const timer = window.setTimeout(() => {
-      setAuthModalMode((mode) => mode ?? 'login');
+    // Automatikus megjelenítés csak akkor, ha explicit ?auth=login paraméter van
+    if (params.get('auth') === 'login') {
+      setAuthModalMode('login');
       setGuestAuthPrompted(true);
-    }, 700);
-    return () => window.clearTimeout(timer);
+    }
   }, [guestAuthPrompted, authModalMode, currentUser, showWelcome, isInviteRoute, bootSplash]);
 
   useEffect(() => {
