@@ -8,7 +8,7 @@ ENV NODE_ENV=development
 COPY package.json bun.lock ./
 RUN npm install --legacy-peer-deps --no-audit --no-fund
 
-# Forráskód és kliens build
+# Forráskód és kliens build (cache-bust: 2026-12-06-v4)
 COPY . .
 RUN npm run build
 
