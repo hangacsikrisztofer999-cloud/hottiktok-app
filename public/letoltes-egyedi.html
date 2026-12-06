@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>HóTikTok Letöltés – Készítette: Krisztofer</title>
-  <meta name="description" content="A HóTikTok telepítése telefonra – egyszerű lépések, minden böngészőben. Készítette: Krisztofer." />
+  <meta name="description" content="A HóTikTok telepítése telefonra – egy koppintással, minden böngészőben. Készítette: Krisztofer." />
   <meta name="theme-color" content="#0B1D3A" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="/icon.svg" />
@@ -156,54 +156,70 @@
       text-align: center;
     }
     .share-btn:active { background: rgba(255,255,255,0.25); }
+    /* In-app browser overlay */
+    .inapp-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: rgba(11, 29, 58, 0.95);
+      backdrop-filter: blur(8px);
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+    }
+    .inapp-overlay.show {
+      display: flex;
+    }
+    .inapp-overlay .open-browser-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 16px 32px;
+      background: linear-gradient(135deg, #38bdf8, #0284c7);
+      color: #fff;
+      border: none;
+      border-radius: 16px;
+      font-size: 18px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(56,189,248,0.4);
+      margin-top: 20px;
+    }
+    .inapp-overlay .steps {
+      margin-top: 24px;
+      text-align: left;
+      max-width: 320px;
+    }
+    .inapp-overlay .step {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .inapp-overlay .step-num {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: #38bdf8;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 14px;
+      flex-shrink: 0;
+    }
+    .inapp-overlay .step-text {
+      font-size: 14px;
+      line-height: 1.5;
+    }
   </style>
 </head>
 <body>
-  <script>
-    // Ha az oldal címe nem a letöltő oldal címe, akkor SW elfogta - töröljük
-    (function() {
-      if (document.title.indexOf('Letöltés') === -1) {
-        var go = function() { window.location.reload(); };
-        if ('serviceWorker' in navigator) {
-          navigator.serviceWorker.getRegistrations().then(function(regs) {
-            return Promise.all(regs.map(function(r) { return r.unregister(); }));
-          }).then(function() {
-            if ('caches' in window) {
-              return caches.keys().then(function(keys) {
-                return Promise.all(keys.map(function(k) { return caches.delete(k); }));
-              });
-            }
-          }).then(go);
-        } else {
-          go();
-        }
-        return;
-      }
-    })();
-    // Verzió-ellenőrzés: ha régi verzió, cache törlése és újratöltés
-    (function() {
-      var V = '2026-12-06-v4';
-      try {
-        if (localStorage.getItem('hotiktok_ver') !== V) {
-          localStorage.setItem('hotiktok_ver', V);
-          var promises = [];
-          if ('serviceWorker' in navigator) {
-            promises.push(navigator.serviceWorker.getRegistrations().then(function(regs) {
-              return Promise.all(regs.map(function(r) { return r.unregister(); }));
-            }));
-          }
-          if ('caches' in window) {
-            promises.push(caches.keys().then(function(keys) {
-              return Promise.all(keys.map(function(k) { return caches.delete(k); }));
-            }));
-          }
-          Promise.all(promises).then(function() {
-            setTimeout(function() { window.location.reload(); }, 500);
-          });
-        }
-      } catch(e) {}
-    })();
-  </script>
   <div class="snowflakes" id="snowflakes"></div>
   <div class="container">
     <div class="header">
@@ -261,6 +277,35 @@
     </div>
   </div>
 
+  <!-- In-app browser overlay -->
+  <div class="inapp-overlay" id="inAppOverlay">
+    <img src="/pwa-192x192.png" alt="HóTikTok" style="width:80px;height:80px;border-radius:20px;margin-bottom:16px;" />
+    <h2 style="font-family:'Outfit',sans-serif;font-size:24px;font-weight:800;margin-bottom:8px;">Nyisd meg Chrome-ban vagy Safari-ban</h2>
+    <p style="font-size:14px;opacity:0.85;max-width:320px;line-height:1.5;">
+      A beépített böngésző nem tudja telepíteni az alkalmazást. Nyisd meg a linket a telefonod alapértelmezett böngészőjében.
+    </p>
+    <button class="open-browser-btn" id="openBrowserBtn" onclick="openInDefaultBrowser()">
+      🔗 Megnyitás böngészőben
+    </button>
+    <div class="steps">
+      <div class="step">
+        <div class="step-num">1</div>
+        <div class="step-text">Koppints a <strong>⋯</strong> (három pont) vagy <strong>⋮</strong> menüre a képernyő jobb felső sarkában</div>
+      </div>
+      <div class="step">
+        <div class="step-num">2</div>
+        <div class="step-text">Válaszd a <strong>"Megnyitás böngészőben"</strong> vagy <strong>"Open in browser"</strong> pontot</div>
+      </div>
+      <div class="step">
+        <div class="step-num">3</div>
+        <div class="step-text">A böngészőben koppints a <strong>"Letöltés a telefonra"</strong> gombra</div>
+      </div>
+    </div>
+    <button onclick="document.getElementById('inAppOverlay').classList.remove('show')" style="margin-top:20px;background:none;border:none;color:rgba(255,255,255,0.6);font-size:13px;cursor:pointer;">
+      Bezárás
+    </button>
+  </div>
+
   <script>
     // Hópelyhek generálása
     (function() {
@@ -278,8 +323,11 @@
     })();
 
     var deferredPrompt = null;
-    var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
-    var isInApp = /FBAN|FBAV|FB_IAB|Instagram|Line\/|MicroMessenger|musical_ly|BytedanceWebview|TikTok|Snapchat|Pinterest/i.test(navigator.userAgent);
+    var ua = navigator.userAgent;
+    var isIOS = /iPad|iPhone|iPod/.test(ua) && !window.MSStream;
+    var isAndroid = /Android/.test(ua);
+    var isInApp = /FBAN|FBAV|FB_IAB|Instagram|Line\/|MicroMessenger|musical_ly|BytedanceWebview|TikTok|Snapchat|Pinterest|WhatsApp|Telegram|Twitter|X\//i.test(ua);
+    var isSafari = /Safari/.test(ua) && !/Chrome|CriOS|FxiOS|EdgiOS/.test(ua);
 
     // beforeinstallprompt elkapása
     window.addEventListener('beforeinstallprompt', function(e) {
@@ -293,23 +341,52 @@
       document.getElementById('installCard').querySelector('.install-btn').style.display = 'none';
     });
 
+    // In-app böngésző detektálás és automatikus átirányítás
+    if (isInApp) {
+      // Android: próbáljuk meg automatikusan megnyitni Chrome-ban
+      if (isAndroid) {
+        // Intent URL - megnyitja Chrome-ban
+        var intentUrl = 'intent://hottiktok-app.onrender.com/letoltes-egyedi#Intent;scheme=https;package=com.android.chrome;end';
+        // Próbáljuk meg átirányítani
+        window.location.href = intentUrl;
+        // Ha nem sikerül 1.5 másodperc alatt, mutassuk az overlay-t
+        setTimeout(function() {
+          document.getElementById('inAppOverlay').classList.add('show');
+        }, 1500);
+      } else {
+        // iOS vagy egyéb: mutassuk az overlay-t
+        setTimeout(function() {
+          document.getElementById('inAppOverlay').classList.add('show');
+        }, 500);
+      }
+    }
+
     // iOS hint
-    if (isIOS) {
+    if (isIOS && !isInApp) {
       document.getElementById('iosHint').style.display = 'block';
     }
-    // In-app browser hint
-    if (isInApp) {
-      document.getElementById('inAppHint').style.display = 'block';
+
+    function openInDefaultBrowser() {
+      if (isAndroid) {
+        var intentUrl = 'intent://hottiktok-app.onrender.com/letoltes-egyedi#Intent;scheme=https;package=com.android.chrome;end';
+        window.location.href = intentUrl;
+        setTimeout(function() {
+          // Ha még mindig itt vagyunk, próbáljuk Firefox-szal
+          window.location.href = 'intent://hottiktok-app.onrender.com/letoltes-egyedi#Intent;scheme=https;package=org.mozilla.firefox;end';
+        }, 2000);
+      } else {
+        // iOS: nem lehet automatikusan átirányítani, mutassuk az instrukciókat
+        alert('Másold ki a linket és nyisd meg Safari-ban:\\nhttps://hottiktok-app.onrender.com/letoltes-egyedi');
+      }
     }
 
     async function doInstall() {
       if (isIOS) {
-        // iOS: nem lehet automatikusan telepíteni
         document.getElementById('iosHint').style.display = 'block';
         return;
       }
       if (isInApp) {
-        document.getElementById('inAppHint').style.display = 'block';
+        document.getElementById('inAppOverlay').classList.add('show');
         return;
       }
       if (deferredPrompt) {
@@ -321,7 +398,6 @@
         }
         deferredPrompt = null;
       } else {
-        // Várunk a prompt-ra
         document.getElementById('installText').textContent = 'Telepítő előkészítése…';
         for (var i = 0; i < 20; i++) {
           await new Promise(function(r) { setTimeout(r, 250); });
