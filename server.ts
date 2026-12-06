@@ -3702,7 +3702,7 @@ async function startServer() {
         setHeaders: (res, filePath) => {
           if (filePath.endsWith('.webmanifest')) {
             res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
-          } else if (filePath.endsWith('sw.js')) {
+          } else if (filePath.endsWith('sw.js') || filePath.endsWith('.html')) {
             res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
           }
         },
@@ -3710,6 +3710,7 @@ async function startServer() {
     );
     // Külön letöltő oldal saját címmel
     app.get(['/letoltes', '/letoltes/'], (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       const downloadFile = path.join(distDir, 'letoltes.html');
       if (fs.existsSync(downloadFile)) {
         res.sendFile(downloadFile);
