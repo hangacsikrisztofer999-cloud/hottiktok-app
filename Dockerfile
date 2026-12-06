@@ -29,7 +29,8 @@ COPY --from=build /app/server.ts ./server.ts
 COPY --from=build /app/server ./server
 COPY --from=build /app/tsconfig.json ./tsconfig.json
 
-# Állandó kötet az adatbázisnak és a feltöltéseknek
+# CA tanúsítványok a Turso TLS kapcsolathoz + állandó kötet az adatbázisnak és a feltöltéseknek
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 RUN mkdir -p /data/uploads && useradd -m hotiktok && chown -R hotiktok:hotiktok /app /data
 USER hotiktok
 
