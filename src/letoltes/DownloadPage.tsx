@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
@@ -21,6 +21,14 @@ import { usePWAInstall } from '../hooks/usePWAInstall';
  */
 export function DownloadPage() {
   const { isInstalled, isIOS, isInAppBrowser, hasPrompt, install } = usePWAInstall();
+
+  // Böngésző detektálás
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  const isSafari = /Safari/.test(ua) && !/Chrome|CriOS|FxiOS|EdgiOS/.test(ua);
+  const isChromeIOS = /CriOS/.test(ua);
+  const isFirefoxIOS = /FxiOS/.test(ua);
+  const isAndroid = /Android/.test(ua);
+  const needsSafariOnIOS = isIOS && !isSafari;
   const [installing, setInstalling] = useState(false);
   const [installedNow, setInstalledNow] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -28,6 +36,34 @@ export function DownloadPage() {
   const stepsRef = useRef<HTMLDivElement>(null);
 
   const installed = isInstalled || installedNow;
+
+  // Automatikus telepítési kísérlet: amint a böngésző megadja a telepítő promptot,
+  // automatikusan felkínáljuk (Chrome/Edge/Firefox/Samsung Internet).
+  useEffect(() => {
+    if (installed || isIOS || isInAppBrowser) return;
+    let cancelled = false;
+    const tryAutoInstall = async () => {
+      for (let attempt = 0; attempt < 40; attempt += 1) {
+        if (cancelled) return;
+        if (hasPrompt()) {
+          setInstalling(true);
+          const accepted = await install();
+          setInstalling(false);
+          if (accepted) {
+            setInstalledNow(true);
+          } else {
+            scrollToSteps();
+          }
+          return;
+        }
+        await new Promise((resolve) => window.setTimeout(resolve, 250));
+      }
+    };
+    void tryAutoInstall();
+    return () => {
+      cancelled = true;
+    };
+  }, [installed, isIOS, isInAppBrowser, hasPrompt, install]);
 
   const scrollToSteps = () => {
     setShowSteps(true);
@@ -205,6 +241,24 @@ export function DownloadPage() {
                   className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl text-sm font-semibold text-slate-500 hover:text-slate-700"
                 >
                   Inkább belépek a böngészőből <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+
+            {needsSafariOnIOS && (
+              <div className="mt-4 rounded-2xl border border-amber-300 bg-amber-50 p-3.5">
+                <p className="text-xs font-bold text-amber-900">Safari böngésző szükséges</p>
+                <p className="mt-1 text-xs leading-relaxed text-amber-800">
+                  iPhone-on a telepítés csak Safari-ban működik. Ha Chrome-ot vagy Firefox-ot használsz, másold ki a
+                  címet és nyisd meg Safari-ban.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void copyLink()}
+                  className="mt-2 inline-flex min-h-[36px] items-center gap-2 rounded-xl bg-amber-500 px-3 text-xs font-bold text-white"
+                >
+                  {copied ? <CheckCircle2 className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                  {copied ? 'Kimásolva' : 'Hivatkozás másolása'}
                 </button>
               </div>
             )}
