@@ -3753,6 +3753,14 @@ async function startServer() {
     }
   }, 60_000);
 
+  // Hiba kezelés a szerver összeomlásának megelőzésére
+  process.on('uncaughtException', (err) => {
+    console.error('Uncaught Exception:', err);
+  });
+  process.on('unhandledRejection', (reason) => {
+    console.error('Unhandled Rejection:', reason);
+  });
+
   server.listen(PORT, HOST, () => {
     console.log(`HóTikTok szerver (HTTP + WS) fut: http://${HOST}:${PORT}`);
   });
