@@ -3765,8 +3765,8 @@ async function startServer() {
     console.log(`HóTikTok szerver (HTTP + WS) fut: http://${HOST}:${PORT}`);
   });
 
-  // Külön tulajdonosi weboldal (saját port + saját webcím)
-  if (process.env.OWNER_SITE_DISABLED !== '1') {
+  // Külön tulajdonosi weboldal (saját port + saját webcím) - alapértelmezetten kikapcsolva, hogy ne okozzon port ütközést
+  if (process.env.OWNER_SITE_ENABLED === '1') {
     const ownerPort = Number(process.env.OWNER_PORT) || PORT + 100;
     startOwnerSite({
       port: ownerPort,
