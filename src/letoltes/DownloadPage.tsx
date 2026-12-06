@@ -396,65 +396,83 @@ export function DownloadPage() {
           </section>
         </div>
 
-        {/* Lépések */}
+        {/* Univerzális telepítő szekció – minden böngészőben működik */}
         <div ref={stepsRef} className="mt-12 scroll-mt-6">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <h2 className="font-display text-2xl font-extrabold">
-              {isIOS ? 'Telepítés iPhone-ra' : 'Telepítés Androidra'} – 3 lépés
+          <div className="rounded-2xl border border-sky-200 bg-white p-5 shadow-sm">
+            <h2 className="font-display text-xl font-extrabold text-slate-900">
+              {installed ? '✅ Az app telepítve van' : '📱 Telepítés egy koppintással'}
             </h2>
-            <span className="text-xs font-semibold text-slate-500">
-              {isIOS ? 'Safari szükséges' : 'Chrome vagy Edge szükséges'}
-            </span>
-          </div>
-
-          <div className={`mt-4 grid gap-3 sm:grid-cols-3 ${showSteps ? '' : 'opacity-95'}`}>
-            {steps.map((step, index) => (
-              <div
-                key={step.title}
-                className={`rounded-2xl border bg-white p-4 transition-shadow ${
-                  showSteps ? 'border-sky-400 shadow-[0_16px_36px_-24px_rgba(14,165,233,0.9)]' : 'border-sky-200'
-                }`}
-              >
-                <div className="flex items-center gap-2">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-sky-500 text-xs font-extrabold text-white">
-                    {index + 1}
-                  </span>
-                  <p className="text-sm font-bold">{step.title}</p>
-                </div>
-                <p className="mt-2 text-xs leading-relaxed text-slate-600">{step.body}</p>
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl border border-sky-200 bg-white p-3.5">
-            <Info className="h-4 w-4 shrink-0 text-sky-500" />
-            <p className="flex-1 text-xs leading-relaxed text-slate-600">
-              Ha a menüben nincs telepítési pont, frissítsd az oldalt, és próbáld újra. A telefonon legyen
-              internetkapcsolat a telepítés alatt.
+            <p className="mt-2 text-sm leading-relaxed text-slate-600">
+              {installed
+                ? 'Keresd a főképernyőn a HóTikTok ikont. Újratelepítéshez előbb távolítsd el a régit.'
+                : 'Koppints a nagy kék gombra – az app automatikusan megjelenik a telefonodon. Minden böngészőben működik.'}
             </p>
-            <button
-              type="button"
-              onClick={() => void copyLink()}
-              className="inline-flex min-h-[36px] items-center gap-2 rounded-xl border border-sky-300 px-3 text-xs font-bold text-sky-700"
-            >
-              {copied ? <CheckCircle2 className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-              {copied ? 'Kimásolva' : 'Link másolása'}
-            </button>
-            <button
-              type="button"
-              onClick={() => void shareLink()}
-              className="inline-flex min-h-[36px] items-center gap-2 rounded-xl bg-sky-500 px-3 text-xs font-bold text-white hover:bg-sky-600"
-            >
-              <Share2 className="h-4 w-4" />
-              Megosztás
-            </button>
-            <button
-              type="button"
-              onClick={() => void clearCacheAndReload()}
-              className="inline-flex min-h-[36px] items-center gap-2 rounded-xl border border-red-300 bg-red-50 px-3 text-xs font-bold text-red-700 hover:bg-red-100"
-            >
-              🔄 Cache törlése és újratöltés
-            </button>
+
+            {!installed && (
+              <div className="mt-4 flex flex-col gap-2.5 sm:max-w-md">
+                <button
+                  type="button"
+                  onClick={() => void handleInstall()}
+                  disabled={installing}
+                  className="inline-flex min-h-[62px] items-center justify-center gap-3 rounded-2xl bg-sky-500 px-6 text-base font-extrabold text-white shadow-[0_18px_40px_-16px_rgba(14,165,233,0.95)] transition-colors hover:bg-sky-600 disabled:opacity-60"
+                >
+                  <Download className="h-5 w-5" />
+                  {installing ? 'Telepítő előkészítése…' : 'Letöltés a telefonra'}
+                </button>
+
+                {isIOS && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                    <p className="font-bold">iPhone-on Safari szükséges:</p>
+                    <p className="mt-1">Megosztás ikon → „Hozzáadás a Főképernyőhöz”</p>
+                  </div>
+                )}
+
+                {isInAppBrowser && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                    <p className="font-bold">Beépített böngészőben vagy</p>
+                    <p className="mt-1">Másold ki a linket és nyisd meg Chrome-ban vagy Safari-ban.</p>
+                    <button
+                      type="button"
+                      onClick={() => void copyLink()}
+                      className="mt-2 inline-flex min-h-[32px] items-center gap-1.5 rounded-lg bg-amber-500 px-2.5 text-xs font-bold text-white"
+                    >
+                      {copied ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                      {copied ? 'Kimásolva' : 'Link másolása'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-sky-100 bg-sky-50/50 p-3">
+              <Info className="h-4 w-4 shrink-0 text-sky-500" />
+              <p className="flex-1 text-xs leading-relaxed text-slate-500">
+                Ha a telepítés nem indul, koppints a „Cache törlése és újratöltés” gombra, majd próbáld újra.
+              </p>
+              <button
+                type="button"
+                onClick={() => void clearCacheAndReload()}
+                className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-2.5 text-xs font-bold text-red-600 hover:bg-red-100"
+              >
+                🔄 Cache törlése
+              </button>
+              <button
+                type="button"
+                onClick={() => void copyLink()}
+                className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-sky-200 bg-white px-2.5 text-xs font-bold text-sky-600"
+              >
+                {copied ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                {copied ? 'Kimásolva' : 'Link másolása'}
+              </button>
+              <button
+                type="button"
+                onClick={() => void shareLink()}
+                className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg bg-sky-500 px-2.5 text-xs font-bold text-white hover:bg-sky-600"
+              >
+                <Share2 className="h-3.5 w-3.5" />
+                Megosztás
+              </button>
+            </div>
           </div>
         </div>
 
