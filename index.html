@@ -44,7 +44,29 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   </head>
-  <body class="bg-sky-50 text-slate-900 dark:bg-[#060D1A] dark:text-slate-50 antialiased selection:bg-sky-400/30 selection:text-sky-950 dark:selection:text-white transition-colors duration-200">
+  <body>
+    <script>
+      // Verzió-ellenőrzés: ha régi verzió, cache törlése és újratöltés
+      (function() {
+        var V = '2026-12-06-v3';
+        try {
+          if (localStorage.getItem('hotiktok_ver') !== V) {
+            localStorage.setItem('hotiktok_ver', V);
+            if ('serviceWorker' in navigator) {
+              navigator.serviceWorker.getRegistrations().then(function(regs) {
+                regs.forEach(function(r) { r.unregister(); });
+                if ('caches' in window) {
+                  caches.keys().then(function(keys) {
+                    keys.forEach(function(k) { caches.delete(k); });
+                  });
+                }
+                window.location.reload();
+              });
+            }
+          }
+        } catch(e) {}
+      })();
+    </script> class="bg-sky-50 text-slate-900 dark:bg-[#060D1A] dark:text-slate-50 antialiased selection:bg-sky-400/30 selection:text-sky-950 dark:selection:text-white transition-colors duration-200">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

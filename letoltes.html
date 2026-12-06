@@ -31,6 +31,28 @@
     </script>
   </head>
   <body class="antialiased">
+    <script>
+      // Verzió-ellenőrzés: ha régi verzió, cache törlése és újratöltés
+      (function() {
+        var V = '2026-12-06-v3';
+        try {
+          if (localStorage.getItem('hotiktok_ver') !== V) {
+            localStorage.setItem('hotiktok_ver', V);
+            if ('serviceWorker' in navigator) {
+              navigator.serviceWorker.getRegistrations().then(function(regs) {
+                regs.forEach(function(r) { r.unregister(); });
+                if ('caches' in window) {
+                  caches.keys().then(function(keys) {
+                    keys.forEach(function(k) { caches.delete(k); });
+                  });
+                }
+                window.location.reload();
+              });
+            }
+          }
+        } catch(e) {}
+      })();
+    </script>
     <div id="download-root"></div>
     <script type="module" src="/src/letoltes/main.tsx"></script>
   </body>
