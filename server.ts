@@ -791,8 +791,9 @@ async function startServer() {
 
   // ==================== AUTH ROUTES ====================
   app.post('/api/auth/register', profileUpload.single('avatar'), async (req: Request, res: Response) => {
-    const uploadedAvatar = req.file ? await uploadFile(req.file.buffer, 'avatars', req.file.originalname, req.file.mimetype) : '';
+    let uploadedAvatar = '';
     try {
+      uploadedAvatar = req.file ? await uploadFile(req.file.buffer, 'avatars', req.file.originalname, req.file.mimetype) : '';
       if (getSetting('registration_enabled') === '0') {
         if (uploadedAvatar) void deleteUpload(uploadedAvatar);
         res.status(403).json({
@@ -1728,10 +1729,11 @@ async function startServer() {
       const files = req.files as Record<string, Express.Multer.File[]> | undefined;
       const videoFile = files?.video?.[0];
       const thumbFile = files?.thumbnail?.[0];
-      const videoUrl = videoFile ? await uploadFile(videoFile.buffer, 'videos', videoFile.originalname, videoFile.mimetype) : '';
-      const thumbnailUrl = thumbFile ? await uploadFile(thumbFile.buffer, 'thumbnails', thumbFile.originalname, thumbFile.mimetype) : '';
-
+      let videoUrl = '';
+      let thumbnailUrl = '';
       try {
+        videoUrl = videoFile ? await uploadFile(videoFile.buffer, 'videos', videoFile.originalname, videoFile.mimetype) : '';
+        thumbnailUrl = thumbFile ? await uploadFile(thumbFile.buffer, 'thumbnails', thumbFile.originalname, thumbFile.mimetype) : '';
         const user = req.authUser!;
         if (getSetting('lock_uploads') === '1' && !(['owner', 'admin'].includes(user.role) && req.adminElevated)) {
           if (videoUrl) void deleteUpload(videoUrl);
@@ -2371,10 +2373,11 @@ async function startServer() {
     ]),
     async (req: AuthedRequest, res: Response) => {
       const files = req.files as Record<string, Express.Multer.File[]> | undefined;
-      const newAvatar = files?.avatar?.[0] ? await uploadFile(files.avatar[0].buffer, 'avatars', files.avatar[0].originalname, files.avatar[0].mimetype) : null;
-      const newCover = files?.cover?.[0] ? await uploadFile(files.cover[0].buffer, 'covers', files.cover[0].originalname, files.cover[0].mimetype) : null;
-
+      let newAvatar: string | null = null;
+      let newCover: string | null = null;
       try {
+        newAvatar = files?.avatar?.[0] ? await uploadFile(files.avatar[0].buffer, 'avatars', files.avatar[0].originalname, files.avatar[0].mimetype) : null;
+        newCover = files?.cover?.[0] ? await uploadFile(files.cover[0].buffer, 'covers', files.cover[0].originalname, files.cover[0].mimetype) : null;
         const user = req.authUser!;
         const nextUsername =
           typeof req.body.username === 'string' && req.body.username.trim() ? req.body.username.trim() : user.username;
@@ -3442,8 +3445,9 @@ async function startServer() {
     requirePermission('can_send_global_announcements'),
     announcementImageUpload.single('image'),
     async (req: AuthedRequest, res: Response) => {
-      const imageUrl = req.file ? await uploadFile(req.file.buffer, 'community', req.file.originalname, req.file.mimetype) : '';
+            let imageUrl = '';
       try {
+        imageUrl = req.file ? await uploadFile(req.file.buffer, 'community', req.file.originalname, req.file.mimetype) : '';
         const adminUser = req.authUser!;
         const title = typeof req.body.title === 'string' ? req.body.title.trim().slice(0, 120) : '';
         const body = typeof req.body.body === 'string' ? req.body.body.trim().slice(0, 4000) : '';
@@ -3487,8 +3491,9 @@ async function startServer() {
     requirePermission('can_send_global_announcements'),
     announcementImageUpload.single('image'),
     async (req: AuthedRequest, res: Response) => {
-      const newImageUrl = req.file ? await uploadFile(req.file.buffer, 'community', req.file.originalname, req.file.mimetype) : null;
+            let newImageUrl: string | null = null;
       try {
+        newImageUrl = req.file ? await uploadFile(req.file.buffer, 'community', req.file.originalname, req.file.mimetype) : null;
         const adminUser = req.authUser!;
         const id = String(req.params.id);
         const existing = db.prepare('SELECT * FROM announcements WHERE id = ?').get(id) as
