@@ -3768,3 +3768,4 @@ startServer().catch((err) => {
   console.error('Szerverindítási hiba:', err);
   process.exit(1);
 });
+ 
