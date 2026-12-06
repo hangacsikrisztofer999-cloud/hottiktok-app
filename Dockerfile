@@ -42,3 +42,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
 
 CMD ["npx", "tsx", "server.ts"]
 # rebuild
+# trigger
