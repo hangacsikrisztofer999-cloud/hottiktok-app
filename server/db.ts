@@ -64,7 +64,7 @@ const dbOptions: { syncUrl?: string; authToken?: string; syncPeriod?: number } =
 if (tursoUrl && tursoToken) {
   dbOptions.syncUrl = tursoUrl;
   dbOptions.authToken = tursoToken;
-  dbOptions.syncPeriod = 10.0; // sync every 10 seconds (reduce load)
+  dbOptions.syncPeriod = 30.0; // sync every 30 seconds (reduce load)
 }
 // If migrating from node:sqlite, remove old db file that lacks libsql metadata
 if (tursoUrl && tursoToken) {

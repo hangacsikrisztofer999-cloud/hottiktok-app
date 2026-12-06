@@ -68,7 +68,10 @@ export function startOwnerSite(options: { port: number; host: string; mainPort: 
     res.status(503).send('A tulajdonosi felület buildje nem található. Futtasd: npm run build');
   });
 
-  app.listen(port, host, () => {
+  const ownerServer = app.listen(port, host, () => {
     console.log(`HóTikTok tulajdonosi központ fut: http://${host}:${port}`);
+  });
+  ownerServer.on('error', (err: any) => {
+    console.error('Tulajdonosi központ hiba (nem kritikus):', err.message);
   });
 }
