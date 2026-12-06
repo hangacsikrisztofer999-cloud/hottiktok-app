@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ChangeEvent } from 'react';
 import { motion } from 'motion/react';
-import { Camera, CheckCircle2, Eye, EyeOff, KeyRound, Lock, Mail, ShieldCheck, User as UserIcon, X } from 'lucide-react';
+import { Camera, CheckCircle2, Download, Eye, EyeOff, KeyRound, Lock, Mail, ShieldCheck, User as UserIcon, X } from 'lucide-react';
 import { apiFetch, setAuthToken } from '../api';
 import type { PlatformState, SiteAuthPanelConfig, User } from '../types';
 import { HoTikTokLogo } from './HoTikTokLogo';
@@ -873,6 +873,17 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess, currentUs
               </button>
             </form>
           )}
+
+          {/* Letöltés link – bárhonnan elérhető */}
+          <div className="mt-4 pt-4 border-t border-slate-800/80 text-center">
+            <a
+              href="/letoltes"
+              className="inline-flex items-center gap-2 text-xs text-sky-300 hover:text-sky-200 transition-colors"
+            >
+              <Download className="h-3.5 w-3.5" />
+              App letöltése telefonra (PWA)
+            </a>
+          </div>
         </div>
       </motion.div>
     </div>
