@@ -102,27 +102,20 @@ export function DownloadPage() {
         setInstalledNow(true);
         return;
       }
-      scrollToSteps();
-      return;
-    }
-
-    if (!isIOS && !isInAppBrowser) {
+    } else if (!isIOS && !isInAppBrowser) {
+      // Várunk a prompt-ra 5 másodpercig
       for (let attempt = 0; attempt < 20; attempt += 1) {
         await new Promise((resolve) => window.setTimeout(resolve, 250));
         if (hasPrompt()) {
           const accepted = await install();
           setInstalling(false);
-          if (accepted) {
-            setInstalledNow(true);
-            return;
-          }
-          break;
+          if (accepted) setInstalledNow(true);
+          return;
         }
       }
     }
 
     setInstalling(false);
-    scrollToSteps();
   };
 
   const enterFullscreen = async () => {
@@ -191,68 +184,15 @@ export function DownloadPage() {
         },
       ];
 
-  // Teljes képernyős telepítő overlay – egy koppintással telepít
-  const [overlayVisible, setOverlayVisible] = useState(!installed && !isIOS);
-
-  const handleOverlayTap = async () => {
-    setOverlayVisible(false);
-    if (hasPrompt()) {
-      setInstalling(true);
-      const accepted = await install();
-      setInstalling(false);
-      if (accepted) {
-        setInstalledNow(true);
-      } else {
-        scrollToSteps();
-      }
-    } else {
-      // Ha nincs prompt, várunk rá 5 másodpercig
-      setInstalling(true);
-      for (let i = 0; i < 20; i++) {
-        await new Promise((r) => window.setTimeout(r, 250));
-        if (hasPrompt()) {
-          const accepted = await install();
-          setInstalling(false);
-          if (accepted) setInstalledNow(true);
-          else scrollToSteps();
-          return;
-        }
-      }
-      setInstalling(false);
-      scrollToSteps();
-    }
-  };
+  // iOS-specifikus egyszerű útmutató
+  const iosHint = isIOS
+    ? 'iPhone-on: Megosztás ikon → „Hozzáadás a Főképernyőhöz”'
+    : isInAppBrowser
+    ? 'Másold ki a linket és nyisd meg Chrome-ban vagy Safari-ban.'
+    : '';
 
   return (
     <div className="min-h-dvh bg-[#F0F7FF] text-slate-900">
-
-      {/* Teljes képernyős telepítő overlay */}
-      {overlayVisible && !installed && (
-        <div
-          className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-sky-500 px-6 text-center text-white"
-          onClick={() => void handleOverlayTap()}
-        >
-          <img src="/pwa-192x192.png" alt="HóTikTok" className="mb-6 h-24 w-24 rounded-2xl shadow-2xl" />
-          <h2 className="text-3xl font-extrabold">HóTikTok telepítése</h2>
-          <p className="mt-3 max-w-xs text-lg opacity-90">
-            Koppints bárhova a képernyőn a telepítéshez
-          </p>
-          <div className="mt-8 animate-bounce text-4xl">⬇️</div>
-          <p className="mt-6 text-sm opacity-70">
-            Ha nem történik semmi, görgess le a részletes útmutatóhoz
-          </p>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setOverlayVisible(false);
-            }}
-            className="mt-4 rounded-full bg-white/20 px-4 py-2 text-sm font-semibold"
-          >
-            Bezárás
-          </button>
-        </div>
-      )}
       {/* Felső sáv */}
       <header className="border-b border-sky-200/80 bg-white/80 backdrop-blur">
         <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-5 py-3.5">
@@ -419,6 +359,12 @@ export function DownloadPage() {
                   <Download className="h-5 w-5" />
                   {installing ? 'Telepítő előkészítése…' : 'Letöltés a telefonra'}
                 </button>
+
+                {iosHint && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                    <p className="font-bold">{iosHint}</p>
+                  </div>
+                )}
 
                 {isIOS && (
                   <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
