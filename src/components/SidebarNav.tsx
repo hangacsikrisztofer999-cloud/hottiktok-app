@@ -9,6 +9,7 @@ import type { AdminPermissions, StudioMenuItem, User } from '../types';
 export type MainNavId =
   | 'home'
   | 'search'
+  | 'live'
   | 'videos'
   | 'upload'
   | 'messages'
@@ -19,6 +20,7 @@ export type MainNavId =
 export const PRIMARY_NAV: { id: MainNavId; label: string; iconKey: string }[] = [
   { id: 'home', label: 'Kezdőlap', iconKey: 'nav_home' },
   { id: 'search', label: 'Felfedezés', iconKey: 'nav_search' },
+  { id: 'live', label: 'LIVE', iconKey: 'video_play' },
   { id: 'videos', label: 'Videók', iconKey: 'video_play' },
   { id: 'upload', label: 'Feltöltés', iconKey: 'nav_upload' },
   { id: 'messages', label: 'Üzenetek', iconKey: 'msg_chat' },
@@ -209,6 +211,20 @@ export function SidebarNav({
             {isStaff && (
               <button
                 type="button"
+                onClick={() => onNavigate('moderator')}
+                className={`flex w-full items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors ${
+                  nav === 'moderator'
+                    ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                    : 'text-sky-700 hover:bg-sky-500/10 dark:text-sky-300'
+                }`}
+              >
+                <HoIcon iconKey="mod_shield" size={20} active={nav === 'moderator'} />
+                <span>Moderátori pult</span>
+              </button>
+            )}
+            {currentUser && ['owner', 'head_admin', 'admin', 'moderator', 'helper_moderator'].includes(currentUser.role) && (
+              <button
+                type="button"
                 onClick={() => onNavigate('admin')}
                 className={`flex w-full items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors ${
                   nav === 'admin'
@@ -268,6 +284,7 @@ export function SidebarNav({
                   role={currentUser.role}
                   isVerifiedCreator={currentUser.isVerifiedCreator}
                   isPremium={currentUser.isPremium}
+                  premiumPlan={currentUser.premiumPlan}
                   compact
                   maxBadges={1}
                 />

@@ -70,6 +70,7 @@ export interface User {
   isLocked?: boolean;
   isVerifiedCreator?: boolean;
   isPremium?: boolean;
+  premiumPlan?: string | null;
   premiumUntil?: string | null;
   warningsCount?: number;
   hocoins?: number;
@@ -184,6 +185,7 @@ export interface PublicProfile {
   snowProfileTheme?: string;
   isVerifiedCreator?: boolean;
   isPremium?: boolean;
+  premiumPlan?: string | null;
   warningsCount?: number;
   hopoints?: number;
   hocoins?: number;

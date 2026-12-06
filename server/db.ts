@@ -560,6 +560,52 @@ db.exec(`
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
   );
 
+  CREATE TABLE IF NOT EXISTS live_sessions (
+    id TEXT PRIMARY KEY,
+    host_id TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'live',
+    started_at TEXT NOT NULL,
+    ended_at TEXT,
+    peak_viewers INTEGER NOT NULL DEFAULT 0,
+    total_coins INTEGER NOT NULL DEFAULT 0,
+    gift_count INTEGER NOT NULL DEFAULT 0,
+    FOREIGN KEY (host_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS live_gift_catalog (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    emoji TEXT NOT NULL DEFAULT '🎁',
+    price INTEGER NOT NULL,
+    tier TEXT NOT NULL DEFAULT 'basic',
+    animation TEXT NOT NULL DEFAULT 'float',
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    is_active INTEGER NOT NULL DEFAULT 1
+  );
+
+  CREATE TABLE IF NOT EXISTS live_gift_transactions (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    sender_id TEXT NOT NULL,
+    host_id TEXT NOT NULL,
+    gift_id TEXT NOT NULL,
+    gift_name TEXT NOT NULL DEFAULT '',
+    quantity INTEGER NOT NULL DEFAULT 1,
+    unit_price INTEGER NOT NULL,
+    total_coins INTEGER NOT NULL,
+    idempotency_key TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS live_chat_messages (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    message TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+
   CREATE TABLE IF NOT EXISTS support_tickets (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,
@@ -1644,6 +1690,9 @@ const migrations = [
   'ALTER TABLE users ADD COLUMN owner_totp_enabled INTEGER NOT NULL DEFAULT 0',
   'ALTER TABLE users ADD COLUMN is_premium INTEGER NOT NULL DEFAULT 0',
   'ALTER TABLE users ADD COLUMN premium_until TEXT',
+  'ALTER TABLE users ADD COLUMN premium_plan TEXT',
+  'ALTER TABLE users ADD COLUMN live_restricted INTEGER NOT NULL DEFAULT 0',
+  "ALTER TABLE users ADD COLUMN live_restriction_reason TEXT NOT NULL DEFAULT ''",
   "ALTER TABLE sessions ADD COLUMN device_label TEXT NOT NULL DEFAULT ''",
   "ALTER TABLE sessions ADD COLUMN ip_address TEXT NOT NULL DEFAULT ''",
   "ALTER TABLE sessions ADD COLUMN user_agent TEXT NOT NULL DEFAULT ''",
@@ -1681,6 +1730,7 @@ const migrations = [
   "ALTER TABLE users ADD COLUMN privacy_consents_json TEXT NOT NULL DEFAULT '{}'",
   "ALTER TABLE reports ADD COLUMN category TEXT NOT NULL DEFAULT 'general'",
   "ALTER TABLE reports ADD COLUMN priority TEXT NOT NULL DEFAULT 'normal'",
+  "ALTER TABLE support_tickets ADD COLUMN priority TEXT NOT NULL DEFAULT 'normal'",
   "ALTER TABLE reports ADD COLUMN mod_note TEXT NOT NULL DEFAULT ''",
   'ALTER TABLE reports ADD COLUMN assigned_to TEXT',
   "ALTER TABLE announcements ADD COLUMN image_url TEXT NOT NULL DEFAULT ''",
@@ -2012,6 +2062,10 @@ const defaultSettings: Record<string, string> = {
   christmas_theme_enabled: '1',
   registration_enabled: '1',
   coin_purchase_enabled: '1',
+  coin_earning_enabled: '1',
+  coin_earning_daily_gift: '1',
+  coin_earning_tasks: '1',
+  coin_earning_active_menu: 'both',
   coin_gifting_enabled: '1',
   shop_enabled: '1',
   payment_mode: 'test',

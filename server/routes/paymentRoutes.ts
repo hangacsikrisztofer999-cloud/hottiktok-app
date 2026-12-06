@@ -1437,8 +1437,8 @@ export function createPaymentRouter(
     db.exec('BEGIN IMMEDIATE');
     try {
       const upd = db
-        .prepare('UPDATE users SET hocoins = hocoins - ?, is_premium = 1, premium_until = ? WHERE id = ? AND hocoins >= ?')
-        .run(priceCoins, expiresAt, user.id, priceCoins);
+        .prepare('UPDATE users SET hocoins = hocoins - ?, is_premium = 1, premium_until = ?, premium_plan = ? WHERE id = ? AND hocoins >= ?')
+        .run(priceCoins, expiresAt, planId, user.id, priceCoins);
       if (upd.changes === 0) {
         db.exec('ROLLBACK');
         res.status(400).json({ error: `Nincs elég HóCoinod ehhez a csomaghoz (${priceCoins} HóCoin szükséges).` });

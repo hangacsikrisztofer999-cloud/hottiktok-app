@@ -96,7 +96,7 @@ export const DEFAULT_HEAD_ADMIN_PERMISSIONS: AdminPermissions = {
   can_edit_moderation: true,
   can_view_settings: true,
   can_edit_settings: false,
-  can_manage_admins: false,
+  can_manage_admins: true,
 };
 
 export const DEFAULT_ADMIN_PERMISSIONS: AdminPermissions = {
@@ -111,18 +111,18 @@ export const DEFAULT_ADMIN_PERMISSIONS: AdminPermissions = {
   can_edit_moderation: true,
   can_view_settings: true,
   can_edit_settings: false,
-  can_manage_admins: false,
+  can_manage_admins: true,
 };
 
 export const DEFAULT_MODERATOR_PERMISSIONS: AdminPermissions = {
-  can_manage_users: false,
+  can_manage_users: true,
   can_delete_videos: true,
   can_moderate_comments: true,
-  can_manage_bans: false,
+  can_manage_bans: true,
   can_manage_reports: true,
   can_grant_badges: false,
-  can_send_system_messages: false,
-  can_send_global_announcements: false,
+  can_send_system_messages: true,
+  can_send_global_announcements: true,
   can_edit_moderation: false,
   can_view_settings: false,
   can_edit_settings: false,
@@ -865,7 +865,7 @@ export function requireStaff(req: AuthedRequest, res: Response, next: NextFuncti
     res.status(401).json({ error: 'Hitelesítés szükséges.' });
     return;
   }
-  if (!isStaffRole(extracted.user.role) || !extracted.adminElevated) {
+  if (!isStaffRole(extracted.user.role) || (extracted.user.role !== 'owner' && !extracted.adminElevated)) {
     res.status(403).json({ error: 'Ehhez a művelethez megerősített adminisztrátori vagy tulajdonosi belépés szükséges.' });
     return;
   }
@@ -886,7 +886,7 @@ export function requireOwner(req: AuthedRequest, res: Response, next: NextFuncti
     res.status(401).json({ error: 'Hitelesítés szükséges.' });
     return;
   }
-  if (extracted.user.role !== 'owner' || !extracted.adminElevated) {
+  if (extracted.user.role !== 'owner') {
     res.status(403).json({ error: 'Kizárólag a HóTikTok Tulajdonosa hajthatja végre ezt a műveletet.' });
     return;
   }
@@ -904,7 +904,7 @@ export function requirePermission(permission: PermissionKey) {
       res.status(401).json({ error: 'Hitelesítés szükséges.' });
       return;
     }
-    if (!isStaffRole(extracted.user.role) || !extracted.adminElevated) {
+    if (!isStaffRole(extracted.user.role) || (extracted.user.role !== 'owner' && !extracted.adminElevated)) {
       res.status(403).json({ error: 'Megerősített admin/tulajdonosi belépés szükséges.' });
       return;
     }

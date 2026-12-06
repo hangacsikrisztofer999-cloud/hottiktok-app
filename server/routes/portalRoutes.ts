@@ -611,8 +611,21 @@ export function createPortalRouter() {
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
     db.prepare(
-      'INSERT INTO support_tickets (id, user_id, kind, subject, message, status, admin_reply, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-    ).run(id, user.id, kind, subject, message, 'open', '', now, now);
+      'INSERT INTO support_tickets (id, user_id, kind, subject, message, status, admin_reply, created_at, updated_at, priority) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    ).run(
+      id,
+      user.id,
+      kind,
+      subject,
+      message,
+      'open',
+      '',
+      now,
+      now,
+      user.is_premium === 1 && (!user.premium_until || new Date(String(user.premium_until)).getTime() > Date.now())
+        ? 'high'
+        : 'normal'
+    );
 
     res.status(201).json({ id });
   });

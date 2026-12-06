@@ -4,7 +4,7 @@ import { HoIcon } from './HoIcon';
 import { HoTikTokLogo } from './HoTikTokLogo';
 import { PWAInstallButton } from './PWAInstallButton';
 import { PRIMARY_NAV, type ExtraNavItem, type MainNavId, type PrimaryNavItem } from './SidebarNav';
-import type { StudioMenuItem, User } from '../types';
+import type { AdminPermissions, StudioMenuItem, User } from '../types';
 
 interface MobileDrawerProps {
   primaryNav?: PrimaryNavItem[];
@@ -23,6 +23,8 @@ interface MobileDrawerProps {
   onToggleTheme: () => void;
   onOpenAuth: () => void;
   onLogout: () => void;
+  isStaff?: boolean;
+  permissions?: AdminPermissions | null;
 }
 
 /** Balról kinyíló mobil menü: nem takarja el teljesen a tartalmat, koppintásra bezár. */
@@ -43,6 +45,7 @@ export function MobileDrawer({
   onOpenAuth,
   onLogout,
   primaryNav,
+  isStaff,
 }: MobileDrawerProps) {
   const navItems = primaryNav ?? PRIMARY_NAV;
   if (!open) return null;
@@ -148,6 +151,26 @@ export function MobileDrawer({
                   <span className="truncate">{cm.label}</span>
                 </button>
               ))}
+              {currentUser && isStaff && (
+                <button
+                  type="button"
+                  onClick={() => go('moderator')}
+                  className="flex w-full items-center gap-3 rounded-xl border border-sky-400/40 bg-sky-500/10 px-3.5 py-2.5 text-sm font-semibold text-sky-700 dark:text-sky-300"
+                >
+                  <HoIcon iconKey="mod_shield" size={20} active={nav === 'moderator'} />
+                  <span className="truncate">Moderátori pult</span>
+                </button>
+              )}
+              {currentUser && ['owner', 'head_admin', 'admin', 'moderator', 'helper_moderator'].includes(currentUser.role) && (
+                <button
+                  type="button"
+                  onClick={() => go('admin')}
+                  className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  <HoIcon iconKey="mod_shield" size={20} active={nav === 'admin'} />
+                  <span className="truncate">Adminisztráció</span>
+                </button>
+              )}
             </nav>
           </div>
         </div>

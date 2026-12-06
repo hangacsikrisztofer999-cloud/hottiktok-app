@@ -15,10 +15,16 @@ export type CallPhase = 'idle' | 'outgoing' | 'incoming' | 'connected';
 interface UseMessengerRealtimeProps {
   token: string | null;
   currentUserId: string | null;
+  hdCalls?: boolean;
   onSocketEvent?: (event: string, payload: Record<string, unknown>) => void;
 }
 
-export function useMessengerRealtime({ token, currentUserId, onSocketEvent }: UseMessengerRealtimeProps) {
+export function useMessengerRealtime({
+  token,
+  currentUserId,
+  hdCalls = false,
+  onSocketEvent,
+}: UseMessengerRealtimeProps) {
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
   const onEventRef = useRef(onSocketEvent);
@@ -434,7 +440,12 @@ export function useMessengerRealtime({ token, currentUserId, onSocketEvent }: Us
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: true,
-          video: callType === 'video',
+          video:
+            callType === 'video'
+              ? hdCalls
+                ? { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }
+                : true
+              : false,
         });
         localStreamRef.current = stream;
         setLocalStream(stream);
@@ -443,7 +454,7 @@ export function useMessengerRealtime({ token, currentUserId, onSocketEvent }: Us
         setCallError('Nem sikerült elérni a mikrofont vagy a kamerát. Engedélyezd a böngészőben!');
       }
     },
-    [sendWs]
+    [sendWs, hdCalls]
   );
 
   const acceptCall = useCallback(async () => {
@@ -452,7 +463,12 @@ export function useMessengerRealtime({ token, currentUserId, onSocketEvent }: Us
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: true,
-        video: active.callType === 'video',
+        video:
+          active.callType === 'video'
+            ? hdCalls
+              ? { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }
+              : true
+            : false,
       });
       localStreamRef.current = stream;
       setLocalStream(stream);
@@ -463,7 +479,7 @@ export function useMessengerRealtime({ token, currentUserId, onSocketEvent }: Us
       sendWs('call:reject', { callId: active.callId });
       cleanupOneToOneCall();
     }
-  }, [cleanupOneToOneCall, sendWs]);
+  }, [cleanupOneToOneCall, sendWs, hdCalls]);
 
   const rejectCall = useCallback(() => {
     const active = callInfoRef.current;

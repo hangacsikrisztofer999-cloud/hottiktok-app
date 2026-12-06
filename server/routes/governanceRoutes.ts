@@ -540,7 +540,10 @@ export function createGovernanceRouter() {
     db.prepare('UPDATE users SET role = ? WHERE id = ?').run(nextRole, targetUserId);
     syncUserRoleRow(targetUserId, nextRole, actor.id);
 
-    if (['head_admin', 'admin', 'moderator', 'helper_moderator'].includes(nextRole)) {
+    if (nextRole === 'user') {
+      db.prepare('DELETE FROM admin_permissions WHERE user_id = ?').run(targetUserId);
+      db.prepare('UPDATE sessions SET admin_elevated = 0 WHERE user_id = ?').run(targetUserId);
+    } else if (['head_admin', 'admin', 'moderator', 'helper_moderator'].includes(nextRole)) {
       const defaults =
         nextRole === 'head_admin'
           ? DEFAULT_HEAD_ADMIN_PERMISSIONS
@@ -555,7 +558,20 @@ export function createGovernanceRouter() {
            can_grant_badges, can_send_system_messages, can_send_global_announcements, can_edit_moderation,
            can_view_settings, can_edit_settings, can_manage_admins, updated_at
          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(user_id) DO NOTHING`
+         ON CONFLICT(user_id) DO UPDATE SET
+           can_manage_users = excluded.can_manage_users,
+           can_delete_videos = excluded.can_delete_videos,
+           can_moderate_comments = excluded.can_moderate_comments,
+           can_manage_bans = excluded.can_manage_bans,
+           can_manage_reports = excluded.can_manage_reports,
+           can_grant_badges = excluded.can_grant_badges,
+           can_send_system_messages = excluded.can_send_system_messages,
+           can_send_global_announcements = excluded.can_send_global_announcements,
+           can_edit_moderation = excluded.can_edit_moderation,
+           can_view_settings = excluded.can_view_settings,
+           can_edit_settings = excluded.can_edit_settings,
+           can_manage_admins = excluded.can_manage_admins,
+           updated_at = excluded.updated_at`
       ).run(
         targetUserId,
         defaults.can_manage_users ? 1 : 0,

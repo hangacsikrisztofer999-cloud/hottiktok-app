@@ -6,6 +6,8 @@ import type { NotificationItem } from '../types';
 interface NotificationsViewProps {
   onOpenUserProfile: (username: string) => void;
   onOpenVideoById: (videoId: string) => void;
+  onOpenMessages: (partner: { id: string; username: string; avatarUrl: string } | null) => void;
+  onOpenGroup: (groupId: string) => void;
   onUnreadUpdated: () => void;
 }
 
@@ -19,7 +21,13 @@ function iconFor(type: string) {
 }
 
 /** Értesítések: kedvelések, kommentek, követések és rendszerüzenetek egy helyen. */
-export function NotificationsView({ onOpenUserProfile, onOpenVideoById, onUnreadUpdated }: NotificationsViewProps) {
+export function NotificationsView({
+  onOpenUserProfile,
+  onOpenVideoById,
+  onOpenMessages,
+  onOpenGroup,
+  onUnreadUpdated,
+}: NotificationsViewProps) {
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -64,6 +72,14 @@ export function NotificationsView({ onOpenUserProfile, onOpenVideoById, onUnread
 
     if (n.type === 'follow') {
       onOpenUserProfile(n.actorUsername);
+      return;
+    }
+    if (n.type === 'group' && n.entityId) {
+      onOpenGroup(n.entityId);
+      return;
+    }
+    if (n.type === 'message') {
+      onOpenMessages({ id: n.actorId, username: n.actorUsername, avatarUrl: n.actorAvatar });
       return;
     }
     if (n.entityId) {

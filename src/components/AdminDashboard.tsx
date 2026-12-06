@@ -107,6 +107,11 @@ export function AdminDashboard({ currentUser, onUserRoleUpdated, onSystemUpdated
   const [passcode, setPasscode] = useState('');
   const [authError, setAuthError] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
+  const [staffCode, setStaffCode] = useState<string | null>(null);
+  const [staffCodeBusy, setStaffCodeBusy] = useState(false);
+  const [staffCodeMsg, setStaffCodeMsg] = useState('');
+  const [showStaffCode, setShowStaffCode] = useState(false);
+  const [newStaffCode, setNewStaffCode] = useState('');
 
   const [tab, setTab] = useState<AdminTab>('stats');
   const [stats, setStats] = useState<AdminStats | null>(null);
@@ -237,6 +242,21 @@ export function AdminDashboard({ currentUser, onUserRoleUpdated, onSystemUpdated
   useEffect(() => {
     checkAdminStatus();
   }, [currentUser.id]);
+
+  const loadStaffCode = async () => {
+    try {
+      const res = await apiFetch<{ code: string | null }>('/api/admin/staff-code');
+      setStaffCode(res.code);
+    } catch {
+      // Nincs jogosultság a kód megtekintéséhez.
+    }
+  };
+
+  useEffect(() => {
+    if (!setupMode) return;
+    if (isOwner || permissions?.can_manage_admins) void loadStaffCode();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [setupMode, isOwner, permissions?.can_manage_admins]);
 
   const loadFinance = async (period = financePeriod, includeTest = financeIncludeTest) => {
     try {
@@ -392,6 +412,37 @@ export function AdminDashboard({ currentUser, onUserRoleUpdated, onSystemUpdated
       setAuthError(err instanceof Error ? err.message : 'Hibás belépőkód.');
     } finally {
       setAuthLoading(false);
+    }
+  };
+
+  const saveStaffCode = async (codeToSave: string) => {
+    setStaffCodeBusy(true);
+    setStaffCodeMsg('');
+    try {
+      const res = await apiFetch<{ code: string }>('/api/admin/staff-code', {
+        method: 'POST',
+        body: JSON.stringify({ code: codeToSave }),
+      });
+      setStaffCode(res.code);
+      setNewStaffCode('');
+      setShowStaffCode(true);
+      setStaffCodeMsg(
+        codeToSave ? 'Belépőkód mentve. Oszd meg a moderátorokkal!' : 'Új közös belépőkód létrehozva. Oszd meg a moderátorokkal!'
+      );
+    } catch (err) {
+      setStaffCodeMsg(err instanceof Error ? err.message : 'Nem sikerült menteni a belépőkódot.');
+    } finally {
+      setStaffCodeBusy(false);
+    }
+  };
+
+  const copyStaffCode = async () => {
+    if (!staffCode) return;
+    try {
+      await navigator.clipboard.writeText(staffCode);
+      setStaffCodeMsg('A kód a vágólapra került.');
+    } catch {
+      setStaffCodeMsg('A másolás nem sikerült, jelöld ki kézzel a kódot.');
     }
   };
 
@@ -994,6 +1045,76 @@ export function AdminDashboard({ currentUser, onUserRoleUpdated, onSystemUpdated
               {authLoading ? 'Ellenőrzés...' : isClaim ? 'Admin hozzáférés aktiválása' : 'Belépés az admin felületre'}
             </button>
           </form>
+
+          {isOwner && (
+            <div className="rounded-2xl border border-amber-400/40 bg-amber-500/5 p-4 space-y-3">
+              <div className="flex items-center gap-2">
+                <KeyRound className="h-4 w-4 text-amber-500 dark:text-amber-300" />
+                <p className="text-xs font-bold uppercase tracking-wide text-amber-700 dark:text-amber-300">
+                  Közös moderátori belépőkód
+                </p>
+              </div>
+              <p className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
+                Hozz létre egy saját kódot, és oszd meg a moderátorokkal. Ezzel lépnek be a védett admin / moderátor
+                felületre, és mindannyian ugyanazon az adatokon dolgoznak.
+              </p>
+
+              {staffCode ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <code className="min-w-0 flex-1 truncate rounded-lg bg-slate-900 px-3 py-2 font-mono text-sm text-emerald-300">
+                    {showStaffCode ? staffCode : '••••••••••••'}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => setShowStaffCode((s) => !s)}
+                    className="rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200"
+                  >
+                    {showStaffCode ? 'Elrejtés' : 'Mutat'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void copyStaffCode()}
+                    className="rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200"
+                  >
+                    Másolás
+                  </button>
+                </div>
+              ) : (
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">Még nincs közös belépőkód beállítva.</p>
+              )}
+
+              <button
+                type="button"
+                onClick={() => void saveStaffCode('')}
+                disabled={staffCodeBusy}
+                className="w-full h-10 rounded-lg bg-amber-500/90 hover:bg-amber-400 text-slate-950 font-semibold text-xs transition-colors disabled:opacity-50"
+              >
+                {staffCodeBusy ? 'Folyamatban...' : 'Új véletlen kód generálása'}
+              </button>
+
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={newStaffCode}
+                  onChange={(e) => setNewStaffCode(e.target.value)}
+                  placeholder="Saját kód (min. 8 karakter)"
+                  className="min-w-0 flex-1 h-10 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 text-xs text-slate-900 dark:text-white focus:border-sky-400 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => void saveStaffCode(newStaffCode.trim())}
+                  disabled={staffCodeBusy || newStaffCode.trim().length < 8}
+                  className="rounded-lg bg-sky-500 hover:bg-sky-400 px-4 text-xs font-semibold text-slate-950 disabled:opacity-50"
+                >
+                  Mentés
+                </button>
+              </div>
+
+              {staffCodeMsg && (
+                <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-300">{staffCodeMsg}</p>
+              )}
+            </div>
+          )}
 
           <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
             Védelem: 3 sikertelen adminisztrátori kísérlet után a hozzáférés automatikusan 15 percre zárolásra kerül.

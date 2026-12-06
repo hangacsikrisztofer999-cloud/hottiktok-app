@@ -309,6 +309,10 @@ export function OwnerControlCenter({
   const [annTitle, setAnnTitle] = useState('');
   const [annBody, setAnnBody] = useState('');
   const [annKind, setAnnKind] = useState('Hír');
+  const [announcements, setAnnouncements] = useState<
+    Array<{ id: string; title: string; body: string; kind?: string; created_at?: string; author_username?: string }>
+  >([]);
+  const [annDeletingId, setAnnDeletingId] = useState<string | null>(null);
   const [sysTitle, setSysTitle] = useState('');
   const [sysBody, setSysBody] = useState('');
   const [sysRecipient, setSysRecipient] = useState('');
@@ -871,10 +875,39 @@ export function OwnerControlCenter({
       setAnnBody('');
       flash('Globális HóKözlemény közzétéve!');
       onPlatformUpdated();
+      await loadAnnouncements();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Hiba a közlemény küldésekor.');
     }
   };
+
+  const loadAnnouncements = async () => {
+    try {
+      const data = await apiFetch('/api/admin/announcements');
+      setAnnouncements(Array.isArray(data) ? data : []);
+    } catch {
+      setAnnouncements([]);
+    }
+  };
+
+  const handleDeleteAnnouncement = async (id: string, title: string) => {
+    if (!window.confirm(`Törlöd ezt a közleményt?\n\n${title}\n\nMindenkinél azonnal eltűnik.`)) return;
+    setAnnDeletingId(id);
+    try {
+      await apiFetch(`/api/admin/announcements/${id}`, { method: 'DELETE' });
+      flash('Közlemény törölve – mindenkinél eltűnik.');
+      onPlatformUpdated();
+      await loadAnnouncements();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'A közlemény törlése sikertelen.');
+    } finally {
+      setAnnDeletingId(null);
+    }
+  };
+
+  useEffect(() => {
+    if (tab === 'comms') void loadAnnouncements();
+  }, [tab]);
 
   const handleSendSystemMessage = async (e: FormEvent) => {
     e.preventDefault();
@@ -2387,6 +2420,7 @@ export function OwnerControlCenter({
 
       {/* 6. GLOBAL ANNOUNCEMENTS & SYSTEM MESSAGES */}
       {tab === 'comms' && (
+        <div className="space-y-6">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <form onSubmit={handleSendAnnouncement} className="rounded-3xl border border-slate-800 bg-[#0B172A]/95 p-6 space-y-3">
             <h3 className="font-display text-base font-bold text-white flex items-center gap-2">
@@ -2455,6 +2489,57 @@ export function OwnerControlCenter({
               Rendszerüzenet küldése
             </button>
           </form>
+        </div>
+
+        <div className="rounded-3xl border border-slate-800 bg-[#0B172A]/95 p-6 space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="font-display text-base font-bold text-white flex items-center gap-2">
+              <Megaphone className="h-4 w-4 text-sky-400" />
+              <span>Közzétett közlemények</span>
+            </h3>
+            <button
+              type="button"
+              onClick={() => void loadAnnouncements()}
+              className="h-8 rounded-lg border border-slate-700 px-3 text-[11px] font-semibold text-slate-300 hover:bg-slate-800"
+            >
+              Frissítés
+            </button>
+          </div>
+          <p className="text-[11px] text-slate-400">
+            Itt törölheted a már kiküldött közleményeket. Törlés után azonnal eltűnik mindenkinél.
+          </p>
+          {announcements.length === 0 ? (
+            <p className="py-4 text-xs text-slate-400">Még nincs közzétett közlemény.</p>
+          ) : (
+            <ul className="space-y-2">
+              {announcements.map((item) => (
+                <li
+                  key={item.id}
+                  className="flex items-start gap-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-3"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-bold text-white">{item.title}</p>
+                    <p className="mt-1 line-clamp-2 whitespace-pre-wrap text-[11px] text-slate-400">
+                      {item.body}
+                    </p>
+                    <p className="mt-1 text-[10px] text-slate-500">
+                      {item.author_username ? `@${item.author_username}` : ''}
+                      {item.created_at ? ` • ${new Date(item.created_at).toLocaleString('hu-HU')}` : ''}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteAnnouncement(item.id, item.title)}
+                    disabled={annDeletingId === item.id}
+                    className="shrink-0 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-[11px] font-bold text-rose-300 hover:bg-rose-500/20 disabled:opacity-50"
+                  >
+                    {annDeletingId === item.id ? 'Törlés...' : 'Törlés'}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
         </div>
       )}
 

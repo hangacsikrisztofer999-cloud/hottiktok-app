@@ -129,6 +129,10 @@ export function createEconomyRouter(
       dailyGiftClaimedToday,
       shopEnabled: getSetting('shop_enabled') !== '0',
       coinPurchaseEnabled: getSetting('coin_purchase_enabled') !== '0',
+      coinEarningEnabled: getSetting('coin_earning_enabled') !== '0',
+      coinEarningDailyGift: getSetting('coin_earning_daily_gift') !== '0',
+      coinEarningTasks: getSetting('coin_earning_tasks') !== '0',
+      coinEarningActiveMenu: getSetting('coin_earning_active_menu') ?? 'both',
       coinGiftingEnabled: getSetting('coin_gifting_enabled') !== '0',
       rank: getRankForPoints(user.hopoints),
       catalog: getActiveCatalogItems(),
@@ -169,6 +173,14 @@ export function createEconomyRouter(
 
   // Daily Gift Box
   router.post('/economy/daily-gift', requireAuth, (req: AuthedRequest, res: Response) => {
+    if (
+      getSetting('coin_earning_enabled') === '0' ||
+      getSetting('coin_earning_daily_gift') === '0' ||
+      getSetting('coin_earning_active_menu') === 'tasks'
+    ) {
+      res.status(403).json({ error: 'A napi ajándék beváltása jelenleg szünetel.' });
+      return;
+    }
     const user = req.authUser!;
     const today = new Date().toISOString().slice(0, 10);
     if (user.last_daily_gift === today) {
@@ -191,6 +203,14 @@ export function createEconomyRouter(
   });
 
   router.post('/economy/daily-claim', requireAuth, (req: AuthedRequest, res: Response) => {
+    if (
+      getSetting('coin_earning_enabled') === '0' ||
+      getSetting('coin_earning_tasks') === '0' ||
+      getSetting('coin_earning_active_menu') === 'daily_gift'
+    ) {
+      res.status(403).json({ error: 'A napi feladatok beváltása jelenleg szünetel.' });
+      return;
+    }
     const user = req.authUser!;
     const taskKey = typeof req.body.taskKey === 'string' ? req.body.taskKey : 'daily_checkin';
     const today = new Date().toISOString().slice(0, 10);

@@ -1096,7 +1096,7 @@ export function createMessengerRouter(
           'member',
           now
         );
-        createNotification(target.id, user.id, 'message', groupId, `${user.username} hozzáadott a(z) "${name}" csoporthoz.`);
+        createNotification(target.id, user.id, 'group', groupId, `${user.username} hozzáadott a(z) "${name}" csoporthoz.`);
       }
     }
 

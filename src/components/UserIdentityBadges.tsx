@@ -20,6 +20,7 @@ interface UserIdentityBadgesProps {
   badges?: UserBadge[];
   isVerifiedCreator?: boolean;
   isPremium?: boolean;
+  premiumPlan?: string | null;
   compact?: boolean;
   maxBadges?: number;
 }
@@ -55,6 +56,7 @@ export function UserIdentityBadges({
   badges = [],
   isVerifiedCreator = false,
   isPremium = false,
+  premiumPlan = null,
   compact = false,
   maxBadges = 3,
 }: UserIdentityBadgesProps) {
@@ -135,15 +137,24 @@ export function UserIdentityBadges({
         </span>
       )}
 
-      {isPremium && (
-        <span
-          title="HóPrémium előfizető"
-          className="inline-flex items-center gap-0.5 rounded-md border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-300"
-        >
-          <Sparkles className="h-3 w-3" />
-          {!compact && <span>Prémium</span>}
-        </span>
-      )}
+      {isPremium &&
+        (premiumPlan === 'plan_hoalkoto_pro' ? (
+          <span
+            title="HóAlkotó Pro előfizető"
+            className="inline-flex items-center gap-0.5 rounded-md border border-amber-400/60 bg-gradient-to-r from-amber-500/20 to-rose-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-300"
+          >
+            <Crown className="h-3 w-3" />
+            {!compact && <span>Alkotó Pro</span>}
+          </span>
+        ) : (
+          <span
+            title="HóPrémium előfizető"
+            className="inline-flex items-center gap-0.5 rounded-md border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-300"
+          >
+            <Sparkles className="h-3 w-3" />
+            {!compact && <span>Prémium</span>}
+          </span>
+        ))}
 
       {visibleBadges.map((b) => {
         const color = b.color || '#38BDF8';

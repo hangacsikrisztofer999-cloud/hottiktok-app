@@ -78,6 +78,10 @@ interface EconomyOverview {
   dailyGiftClaimedToday: boolean;
   shopEnabled?: boolean;
   coinPurchaseEnabled?: boolean;
+  coinEarningEnabled?: boolean;
+  coinEarningDailyGift?: boolean;
+  coinEarningTasks?: boolean;
+  coinEarningActiveMenu?: string;
   coinGiftingEnabled?: boolean;
   rank: RankInfo;
   catalog: ShopItem[];
@@ -470,7 +474,13 @@ export function EconomyAndRanksView({
   const boostItems = (overview?.catalog ?? []).filter((c) => c.type === 'boost_video');
   const gifts = (overview?.catalog ?? []).filter((c) => c.type === 'gift');
 
-  const coinPurchaseEnabled = overview?.coinPurchaseEnabled ?? paymentConfig?.coinPurchaseEnabled ?? platformState?.coinPurchaseEnabled ?? true;
+  const earningEnabled = overview?.coinEarningEnabled ?? true;
+  const earningDailyGift = overview?.coinEarningDailyGift ?? true;
+  const earningTasks = overview?.coinEarningTasks ?? true;
+  const earningActiveMenu = overview?.coinEarningActiveMenu ?? 'both';
+  const showDailyGift = earningEnabled && earningDailyGift && earningActiveMenu !== 'tasks';
+  const showTasks = earningEnabled && earningTasks && earningActiveMenu !== 'daily_gift';
+  const earningActive = showDailyGift || showTasks;
   const coinGiftingEnabled = overview?.coinGiftingEnabled ?? paymentConfig?.coinGiftingEnabled ?? platformState?.coinGiftingEnabled ?? true;
   const shopEnabled = overview?.shopEnabled ?? paymentConfig?.shopEnabled ?? platformState?.shopEnabled ?? true;
 
@@ -488,7 +498,7 @@ export function EconomyAndRanksView({
             <span>HóCoin, Csomagok, Üzlet és Rangok</span>
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            HóCoin egyenleg feltöltés, P2P Coin-ajándékozás, videó kiemelés, profilkeretek és 8 téli rangszint
+            HóCoin beváltás, P2P Coin-ajándékozás, videó kiemelés, profilkeretek és 8 téli rangszint
           </p>
         </div>
       </div>
@@ -540,7 +550,7 @@ export function EconomyAndRanksView({
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
         {[
           { id: 'tasks', label: 'Napi ajándék és feladatok' },
-          { id: 'topup', label: 'HóCoin vásárlása' },
+          { id: 'topup', label: 'HóCoin beváltás és ajándék' },
           { id: 'shop', label: 'HóCoin-üzlet' },
           { id: 'badges', label: 'HóGyűjtemény és Rangok' },
           { id: 'leaderboard', label: 'Toplisták' },
@@ -589,6 +599,11 @@ export function EconomyAndRanksView({
 
       {currentUser && overview && tab === 'tasks' && (
         <div className="space-y-4">
+          {!earningActive && (
+            <div className="rounded-2xl border border-amber-400/40 bg-amber-500/10 px-4 py-3 text-xs font-semibold text-amber-800 dark:text-amber-100">
+              A HóCoin beváltás jelenleg szünetel. A tulajdonos a „HóCoin nyerés” menüben tudja engedélyezni.
+            </div>
+          )}
           {/* Napi Téli Ajándékdoboz */}
           <div className="rounded-3xl border border-amber-400/35 bg-gradient-to-r from-[#13223D] via-[#0E1E36] to-[#0B172A] p-5 flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-4">
@@ -614,11 +629,11 @@ export function EconomyAndRanksView({
             ) : (
               <button
                 type="button"
-                disabled={openingGift}
+                disabled={openingGift || !showDailyGift}
                 onClick={handleOpenDailyGift}
                 className="h-11 rounded-xl bg-amber-400 px-6 text-xs font-bold text-slate-950 hover:bg-amber-300 disabled:opacity-50"
               >
-                {openingGift ? 'Nyitás...' : 'Ajándékdoboz kinyitása'}
+                {!showDailyGift ? 'Jelenleg szünetel' : openingGift ? 'Nyitás...' : 'Ajándékdoboz kinyitása'}
               </button>
             )}
           </div>
@@ -643,11 +658,11 @@ export function EconomyAndRanksView({
                 ) : (
                   <button
                     type="button"
-                    disabled={!task.completed}
+                    disabled={!task.completed || !showTasks}
                     onClick={() => handleClaimTask(task.key)}
                     className="h-10 rounded-xl bg-sky-500 px-5 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-40"
                   >
-                    {task.completed ? 'Jutalom begyűjtése' : 'Teljesítésre vár'}
+                    {!showTasks ? 'Jelenleg szünetel' : task.completed ? 'Jutalom begyűjtése' : 'Teljesítésre vár'}
                   </button>
                 )}
               </div>
@@ -658,30 +673,6 @@ export function EconomyAndRanksView({
 
       {tab === 'topup' && (
         <div className="space-y-6">
-          <div
-            className={`rounded-2xl border p-4 flex flex-wrap items-center justify-between gap-3 ${
-              paymentConfig?.paymentMode === 'live'
-                ? 'border-emerald-400/35 bg-emerald-500/10 text-emerald-100'
-                : 'border-amber-400/40 bg-amber-500/10 text-amber-100'
-            }`}
-          >
-            <div className="flex items-center gap-3">
-              <CreditCard className="h-5 w-5 shrink-0" />
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider">
-                  {paymentConfig?.paymentMode === 'live'
-                    ? 'Élő bankkártyás fizetés (Stripe)'
-                    : 'TESZT ÜZEMMÓD – Valódi pénzmozgás nélküli szimuláció'}
-                </p>
-                <p className="text-xs opacity-85 mt-0.5">
-                  {paymentConfig?.paymentMode === 'live'
-                    ? 'Biztonságos bankkártyás fizetés HUF pénznemben. A jóváírás a fizetés visszaigazolása után azonnal megtörténik.'
-                    : 'Teszt módban valós bankkártya-terhelés nem történik, a tranzakciók TESZT jelöléssel kerülnek rögzítésre.'}
-                </p>
-              </div>
-            </div>
-          </div>
-
           {platformState?.featurePromosEnabled !== false && (
             <form
               onSubmit={handleValidatePromo}
@@ -711,84 +702,6 @@ export function EconomyAndRanksView({
                 </span>
               )}
             </form>
-          )}
-
-          {!coinPurchaseEnabled ? (
-            <div className="rounded-3xl border border-amber-400/35 bg-amber-500/10 p-6 text-center text-xs text-amber-800 dark:text-amber-100">
-              A HóCoin vásárlás jelenleg szünetel az adminisztrátori beállítások alapján.
-            </div>
-          ) : coinPackages.length === 0 ? (
-            <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B172A]/90 p-8 text-center text-sm text-slate-500 dark:text-slate-400">
-              Jelenleg nincs aktív HóCoin csomag.
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {coinPackages.map((pkg) => {
-                const hasSale = pkg.salePriceHuf !== null && pkg.salePriceHuf > 0 && pkg.salePriceHuf < pkg.priceHuf;
-                const basePrice = hasSale ? pkg.salePriceHuf! : pkg.priceHuf;
-                const displayPrice = appliedPromo?.discountPercent
-                  ? Math.max(100, Math.round(basePrice * (1 - appliedPromo.discountPercent / 100)))
-                  : basePrice;
-                const totalCoins = pkg.coinsAmount + pkg.bonusCoins + (appliedPromo?.bonusCoins ?? 0);
-                return (
-                  <div
-                    key={pkg.id}
-                    className="rounded-3xl border border-sky-400/25 bg-white dark:bg-[#0B172A]/95 p-5 flex flex-col justify-between gap-4 shadow-xl"
-                  >
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-display text-base font-bold text-slate-900 dark:text-white">{pkg.name}</span>
-                        {pkg.badgeText && (
-                          <span className="rounded-lg border border-amber-300/40 bg-amber-400/15 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-200">
-                            {pkg.badgeText}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-baseline gap-2">
-                        <span className="font-mono text-2xl font-bold text-amber-500 dark:text-amber-300 tabular-nums">
-                          {new Intl.NumberFormat('hu-HU').format(pkg.coinsAmount)} HóCoin
-                        </span>
-                        {pkg.bonusCoins > 0 && (
-                          <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-300 tabular-nums">
-                            +{pkg.bonusCoins} bónusz
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        Összesen jóváírt: <strong className="text-slate-900 dark:text-slate-200 tabular-nums">{totalCoins} HóCoin</strong>
-                      </p>
-                    </div>
-
-                    <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800/80">
-                      <div className="flex items-baseline gap-2">
-                        <span className="font-mono text-xl font-bold text-slate-900 dark:text-white tabular-nums">{formatHuf(displayPrice)}</span>
-                        {(hasSale || appliedPromo?.discountPercent) && (
-                          <span className="font-mono text-xs text-slate-500 dark:text-slate-400 line-through tabular-nums">
-                            {formatHuf(pkg.priceHuf)}
-                          </span>
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        disabled={checkoutBusyId === pkg.id}
-                        onClick={() => handleStartCheckout(pkg)}
-                        className="w-full h-11 rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-bold text-xs flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
-                      >
-                        <CreditCard className="h-4 w-4" />
-                        <span>
-                          {checkoutBusyId === pkg.id
-                            ? 'Előkészítés...'
-                            : currentUser
-                              ? 'Vásárlás bankkártyával'
-                              : 'Belépés és vásárlás'}
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
           )}
 
           {/* HóPrémium Előfizetések */}
@@ -839,7 +752,11 @@ export function EconomyAndRanksView({
                       onClick={() => handleSubscribePlan(plan.id)}
                       className="h-10 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs disabled:opacity-50"
                     >
-                      {subBusyId === plan.id ? 'Aktiválás...' : 'Előfizetés aktiválása HóCoinnal'}
+                      {subBusyId === plan.id
+                        ? 'Aktiválás...'
+                        : subsState.activeSubscription?.planId === plan.id
+                          ? 'Aktív – meghosszabbítás'
+                          : 'Előfizetés aktiválása HóCoinnal'}
                     </button>
                   </div>
                 ))}

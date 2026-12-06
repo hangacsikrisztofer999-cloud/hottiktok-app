@@ -28,6 +28,81 @@ const activeCalls = new Map<string, ActiveCall>();
 const liveRoomPeers = new Map<string, Set<string>>();
 const userLiveRooms = new Map<string, Set<string>>();
 
+// ==================== LIVE STREAM ROOMS ====================
+interface LivePeer {
+  ws: WebSocket;
+  username: string;
+  avatarUrl: string;
+}
+const liveStreamRooms = new Map<string, Map<string, LivePeer>>();
+const userLiveSessions = new Map<string, Set<string>>();
+
+export function broadcastLiveRoom(sessionId: string, event: string, payload: unknown, excludeUserId?: string): void {
+  const room = liveStreamRooms.get(sessionId);
+  if (!room) return;
+  for (const [userId, peer] of room) {
+    if (excludeUserId && userId === excludeUserId) continue;
+    sendFrame(peer.ws, event, payload);
+  }
+}
+
+export function getLiveViewerCount(sessionId: string): number {
+  const room = liveStreamRooms.get(sessionId);
+  if (!room) return 0;
+  const session = db.prepare('SELECT host_id FROM live_sessions WHERE id = ?').get(sessionId) as
+    | { host_id: string }
+    | undefined;
+  const hostId = session?.host_id;
+  let count = 0;
+  for (const userId of room.keys()) {
+    if (userId !== hostId) count += 1;
+  }
+  return count;
+}
+
+function syncLiveViewers(sessionId: string): void {
+  const room = liveStreamRooms.get(sessionId);
+  const session = db.prepare('SELECT host_id, peak_viewers FROM live_sessions WHERE id = ?').get(sessionId) as
+    | { host_id: string; peak_viewers: number }
+    | undefined;
+  const hostId = session?.host_id;
+  let count = 0;
+  if (room) {
+    for (const userId of room.keys()) {
+      if (userId !== hostId) count += 1;
+    }
+  }
+  if (session && count > Number(session.peak_viewers ?? 0)) {
+    db.prepare('UPDATE live_sessions SET peak_viewers = ? WHERE id = ?').run(count, sessionId);
+  }
+  broadcastLiveRoom(sessionId, 'live:viewers', { sessionId, viewers: count });
+}
+
+function removeFromLiveStream(sessionId: string, userId: string): void {
+  const room = liveStreamRooms.get(sessionId);
+  if (!room) return;
+  const peer = room.get(userId);
+  if (!peer) return;
+  room.delete(userId);
+  const joined = userLiveSessions.get(userId);
+  if (joined) {
+    joined.delete(sessionId);
+    if (joined.size === 0) userLiveSessions.delete(userId);
+  }
+  const session = db.prepare('SELECT host_id FROM live_sessions WHERE id = ?').get(sessionId) as
+    | { host_id: string }
+    | undefined;
+  if (session && session.host_id !== userId) {
+    emitToUser(session.host_id, 'live:viewer_left', { sessionId, viewerId: userId });
+  }
+  if (room.size === 0) {
+    liveStreamRooms.delete(sessionId);
+  } else {
+    syncLiveViewers(sessionId);
+  }
+  void peer;
+}
+
 function sendFrame(ws: WebSocket, event: string, payload: unknown): void {
   if (ws.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify({ event, payload }));
@@ -525,6 +600,112 @@ function handleIncomingEvent(ws: WebSocket, rawMsg: string): void {
       }
     }
   }
+
+  // ==================== LIVE STREAMING (ÉLŐ KÖZVETÍTÉS) ====================
+  if (event === 'live:join') {
+    const sessionId = typeof payload.sessionId === 'string' ? payload.sessionId.trim() : '';
+    if (!sessionId) return;
+    const session = db.prepare('SELECT id, host_id, status FROM live_sessions WHERE id = ?').get(sessionId) as
+      | { id: string; host_id: string; status: string }
+      | undefined;
+    if (!session || session.status !== 'live') {
+      sendFrame(ws, 'live:error', { sessionId, error: 'A közvetítés véget ért vagy nem található.' });
+      return;
+    }
+    const user = db.prepare('SELECT is_banned FROM users WHERE id = ?').get(meta.userId) as
+      | { is_banned: number }
+      | undefined;
+    if (user?.is_banned === 1) {
+      sendFrame(ws, 'live:error', { sessionId, error: 'A fiókod jelenleg tiltva van.' });
+      return;
+    }
+
+    const room = liveStreamRooms.get(sessionId) ?? new Map<string, LivePeer>();
+    room.set(meta.userId, { ws, username: meta.username, avatarUrl: meta.avatarUrl });
+    liveStreamRooms.set(sessionId, room);
+    const joinedSet = userLiveSessions.get(meta.userId) ?? new Set<string>();
+    joinedSet.add(sessionId);
+    userLiveSessions.set(meta.userId, joinedSet);
+
+    const viewers = Array.from(room.entries())
+      .filter(([uid]) => uid !== session.host_id)
+      .map(([uid, peer]) => ({ userId: uid, username: peer.username, avatarUrl: peer.avatarUrl }));
+
+    sendFrame(ws, 'live:room_state', {
+      sessionId,
+      hostId: session.host_id,
+      selfId: meta.userId,
+      isHost: session.host_id === meta.userId,
+      viewers: viewers.length,
+      viewerList: session.host_id === meta.userId ? viewers : [],
+    });
+
+    if (session.host_id !== meta.userId) {
+      emitToUser(session.host_id, 'live:viewer_joined', {
+        sessionId,
+        viewerId: meta.userId,
+        username: meta.username,
+        avatarUrl: meta.avatarUrl,
+        viewers: viewers.length,
+      });
+    }
+    syncLiveViewers(sessionId);
+    return;
+  }
+
+  if (event === 'live:leave') {
+    const sessionId = typeof payload.sessionId === 'string' ? payload.sessionId.trim() : '';
+    if (!sessionId) return;
+    removeFromLiveStream(sessionId, meta.userId);
+    return;
+  }
+
+  if (event === 'live:offer' || event === 'live:answer' || event === 'live:ice') {
+    const sessionId = typeof payload.sessionId === 'string' ? payload.sessionId.trim() : '';
+    const targetUserId = typeof payload.targetUserId === 'string' ? payload.targetUserId.trim() : '';
+    const room = liveStreamRooms.get(sessionId);
+    if (!sessionId || !targetUserId || !room || !room.has(meta.userId) || !room.has(targetUserId)) return;
+    const target = room.get(targetUserId);
+    if (!target) return;
+    sendFrame(target.ws, event, {
+      ...payload,
+      sessionId,
+      fromUserId: meta.userId,
+      fromUsername: meta.username,
+    });
+    return;
+  }
+
+  if (event === 'live:chat') {
+    const sessionId = typeof payload.sessionId === 'string' ? payload.sessionId.trim() : '';
+    const message = typeof payload.message === 'string' ? payload.message.trim().slice(0, 300) : '';
+    const room = liveStreamRooms.get(sessionId);
+    if (!sessionId || !message || !room || !room.has(meta.userId)) return;
+    const session = db.prepare('SELECT host_id, status FROM live_sessions WHERE id = ?').get(sessionId) as
+      | { host_id: string; status: string }
+      | undefined;
+    if (!session || session.status !== 'live') return;
+    if (getSetting('lock_messages') === '1') {
+      sendFrame(ws, 'live:error', { sessionId, error: 'A hozzászólások jelenleg szünetelnek.' });
+      return;
+    }
+    const id = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
+    db.prepare(
+      'INSERT INTO live_chat_messages (id, session_id, user_id, message, created_at) VALUES (?, ?, ?, ?, ?)'
+    ).run(id, sessionId, meta.userId, message, createdAt);
+    broadcastLiveRoom(sessionId, 'live:chat', {
+      id,
+      sessionId,
+      userId: meta.userId,
+      username: meta.username,
+      avatarUrl: meta.avatarUrl,
+      message,
+      createdAt,
+      isHost: session.host_id === meta.userId,
+    });
+    return;
+  }
 }
 
 export function initWebSocketServer(server: http.Server): void {
@@ -606,6 +787,13 @@ export function initWebSocketServer(server: http.Server): void {
           if (joinedRooms) {
             for (const rid of Array.from(joinedRooms)) {
               removeUserFromLiveRoom(rid, m.userId);
+            }
+          }
+
+          const joinedStreams = userLiveSessions.get(m.userId);
+          if (joinedStreams) {
+            for (const sid of Array.from(joinedStreams)) {
+              removeFromLiveStream(sid, m.userId);
             }
           }
         }

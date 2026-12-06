@@ -6,7 +6,9 @@ import {
   Eye,
   ExternalLink,
   Home,
+  Gift,
   History,
+  KeyRound,
   LayoutDashboard,
   ListOrdered,
   LogOut,
@@ -19,13 +21,27 @@ import {
   Sparkles,
   UploadCloud,
   UserRound,
+  Users,
+  Coins,
   AlertTriangle,
 } from 'lucide-react';
 import { apiFetch, setAuthToken } from '../api';
 import { buildThemeCss } from '../theme/siteTheme';
 import type { SiteAuthPanelConfig, SiteConfig, SiteNavConfigItem, SiteThemeConfig } from '../types';
 
-type Section = 'overview' | 'appearance' | 'auth' | 'nav' | 'versions' | 'ai' | 'manage' | 'newyear';
+type Section =
+  | 'overview'
+  | 'appearance'
+  | 'auth'
+  | 'nav'
+  | 'versions'
+  | 'ai'
+  | 'manage'
+  | 'moderators'
+  | 'coins'
+  | 'coinEarning'
+  | 'ownerCode'
+  | 'newyear';
 
 interface VersionItem {
   id: string;
@@ -58,6 +74,10 @@ const SECTIONS: { id: Section; label: string; icon: typeof LayoutDashboard }[] =
   { id: 'versions', label: 'Verziók', icon: History },
   { id: 'ai', label: 'AI asszisztens', icon: Bot },
   { id: 'manage', label: 'Kezelés', icon: ShieldCheck },
+  { id: 'moderators', label: 'Moderátor beállítás', icon: Users },
+  { id: 'coins', label: 'Coin átutalás', icon: Coins },
+  { id: 'coinEarning', label: 'HóCoin nyerés', icon: Gift },
+  { id: 'ownerCode', label: 'Tulajdonos belépőkód', icon: KeyRound },
   { id: 'newyear', label: 'Szilveszteri téma', icon: Sparkles },
 ];
 
@@ -67,6 +87,8 @@ export function OwnerApp() {
   const [token, setTokenState] = useState<string | null>(null);
   const [booting, setBooting] = useState(true);
   const [loginError, setLoginError] = useState('');
+  const [loginMode, setLoginMode] = useState<'account' | 'code'>('account');
+  const [ownerCodeLogin, setOwnerCodeLogin] = useState('');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [ownerName, setOwnerName] = useState('');
@@ -79,6 +101,53 @@ export function OwnerApp() {
   const [status, setStatus] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [overview, setOverview] = useState<OverviewData | null>(null);
+
+  // Moderátor kezelés
+  interface StaffUser {
+    id: string;
+    username: string;
+    email: string;
+    avatarUrl: string;
+    role: string;
+    isBanned: boolean;
+    hocoins: number;
+    permissions: string[];
+    createdAt: string;
+  }
+  const [staffList, setStaffList] = useState<StaffUser[]>([]);
+  const [staffLoading, setStaffLoading] = useState(false);
+  const [staffSearch, setStaffSearch] = useState('');
+  const [staffError, setStaffError] = useState('');
+
+  // Közös tulajdonosi belépőkód
+  const [ownerCode, setOwnerCode] = useState<string | null>(null);
+  const [ownerCodeInput, setOwnerCodeInput] = useState('');
+  const [ownerCodeBusy, setOwnerCodeBusy] = useState(false);
+  const [showOwnerCode, setShowOwnerCode] = useState(false);
+  const [ownerCodeMsg, setOwnerCodeMsg] = useState('');
+
+  // HóCoin nyerés
+  const [coinEarn, setCoinEarn] = useState({ enabled: true, dailyGift: true, tasks: true, activeMenu: 'both' });
+  const [coinEarnBusy, setCoinEarnBusy] = useState(false);
+  const [coinEarnMsg, setCoinEarnMsg] = useState('');
+
+  // Coin átutalás
+  interface CoinUser {
+    id: string;
+    username: string;
+    email: string;
+    avatarUrl: string;
+    hocoins: number;
+  }
+  const [coinSearch, setCoinSearch] = useState('');
+  const [coinResults, setCoinResults] = useState<CoinUser[]>([]);
+  const [coinSearching, setCoinSearching] = useState(false);
+  const [coinSearchError, setCoinSearchError] = useState('');
+  const [selectedCoinUser, setSelectedCoinUser] = useState<CoinUser | null>(null);
+  const [coinAmount, setCoinAmount] = useState('');
+  const [coinReason, setCoinReason] = useState('');
+  const [coinBusy, setCoinBusy] = useState(false);
+  const [coinMessage, setCoinMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
 
   const [chat, setChat] = useState<ChatMessage[]>([
     {
@@ -113,6 +182,152 @@ export function OwnerApp() {
     }
   }, []);
 
+  const loadStaff = useCallback(async () => {
+    setStaffLoading(true);
+    setStaffError('');
+    try {
+      const res = await apiFetch<{ staff: StaffUser[] }>('/api/owner/staff');
+      setStaffList(res.staff ?? []);
+    } catch (err) {
+      setStaffError(err instanceof Error ? err.message : 'A felhasználók betöltése nem sikerült.');
+    } finally {
+      setStaffLoading(false);
+    }
+  }, []);
+
+  const loadOwnerCode = useCallback(async () => {
+    try {
+      const res = await apiFetch<{ code: string | null }>('/api/owner/access-code');
+      setOwnerCode(res.code);
+    } catch (err) {
+      setOwnerCodeMsg(err instanceof Error ? err.message : 'A kód betöltése nem sikerült.');
+    }
+  }, []);
+
+  const saveOwnerCode = async (codeToSave: string) => {
+    setOwnerCodeBusy(true);
+    setOwnerCodeMsg('');
+    try {
+      const res = await apiFetch<{ code: string }>('/api/owner/access-code', {
+        method: 'POST',
+        body: JSON.stringify({ code: codeToSave }),
+      });
+      setOwnerCode(res.code);
+      setOwnerCodeInput('');
+      setShowOwnerCode(true);
+      setOwnerCodeMsg(codeToSave ? 'Belépőkód mentve.' : 'Új véletlen közös kód létrehozva.');
+    } catch (err) {
+      setOwnerCodeMsg(err instanceof Error ? err.message : 'Mentési hiba.');
+    } finally {
+      setOwnerCodeBusy(false);
+    }
+  };
+
+  const loadCoinEarning = useCallback(async () => {
+    try {
+      const res = await apiFetch<{ settings: Record<string, unknown> }>('/api/owner/settings');
+      const s = res.settings;
+      setCoinEarn({
+        enabled: s.coinEarningEnabled !== false,
+        dailyGift: s.coinEarningDailyGift !== false,
+        tasks: s.coinEarningTasks !== false,
+        activeMenu: typeof s.coinEarningActiveMenu === 'string' ? s.coinEarningActiveMenu : 'both',
+      });
+    } catch (err) {
+      setCoinEarnMsg(err instanceof Error ? err.message : 'A beállítások betöltése nem sikerült.');
+    }
+  }, []);
+
+  const saveCoinEarning = async (next: typeof coinEarn) => {
+    setCoinEarnBusy(true);
+    setCoinEarnMsg('');
+    try {
+      await apiFetch('/api/owner/settings', {
+        method: 'PUT',
+        body: JSON.stringify({
+          coinEarningEnabled: next.enabled,
+          coinEarningDailyGift: next.dailyGift,
+          coinEarningTasks: next.tasks,
+          coinEarningActiveMenu: next.activeMenu,
+        }),
+      });
+      setCoinEarn(next);
+      setCoinEarnMsg('Beállítások mentve.');
+    } catch (err) {
+      setCoinEarnMsg(err instanceof Error ? err.message : 'Mentési hiba.');
+    } finally {
+      setCoinEarnBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (section === 'ownerCode') void loadOwnerCode();
+    if (section === 'coinEarning') void loadCoinEarning();
+  }, [section, loadOwnerCode, loadCoinEarning]);
+
+  const searchCoinUsers = useCallback(async () => {
+    const q = coinSearch.trim();
+    if (!q) {
+      setCoinResults([]);
+      return;
+    }
+    setCoinSearching(true);
+    setCoinSearchError('');
+    try {
+      const res = await apiFetch<{ staff: StaffUser[] }>(`/api/owner/staff?q=${encodeURIComponent(q)}`);
+      setCoinResults(
+        (res.staff ?? []).map((u) => ({
+          id: u.id,
+          username: u.username,
+          email: u.email,
+          avatarUrl: u.avatarUrl,
+          hocoins: u.hocoins ?? 0,
+        }))
+      );
+    } catch (err) {
+      setCoinSearchError(err instanceof Error ? err.message : 'Keresési hiba.');
+    } finally {
+      setCoinSearching(false);
+    }
+  }, [coinSearch]);
+
+  const transferCoins = async () => {
+    if (!selectedCoinUser || !coinAmount) return;
+    const amount = Number(coinAmount);
+    if (!Number.isFinite(amount) || amount === 0) {
+      setCoinMessage({ kind: 'error', text: 'Adj meg érvényes összeget (nem nulla).' });
+      return;
+    }
+    setCoinBusy(true);
+    setCoinMessage(null);
+    try {
+      await apiFetch('/api/owner/award-coins', {
+        method: 'POST',
+        body: JSON.stringify({
+          username: selectedCoinUser.username,
+          coins: Math.trunc(amount),
+          reason: coinReason.trim() || 'Tulajdonosi coin átutalás',
+        }),
+      });
+      setCoinMessage({ kind: 'ok', text: `+${Math.trunc(amount)} HóCoin jóváírva @${selectedCoinUser.username} részére.` });
+      // Frissítjük a kiválasztott felhasználó egyenlegét
+      setSelectedCoinUser((prev) =>
+        prev ? { ...prev, hocoins: prev.hocoins + Math.trunc(amount) } : prev
+      );
+      setCoinResults((prev) =>
+        prev.map((u) =>
+          u.id === selectedCoinUser.id ? { ...u, hocoins: u.hocoins + Math.trunc(amount) } : u
+        )
+      );
+      setCoinAmount('');
+      setCoinReason('');
+    } catch (err) {
+      setCoinMessage({ kind: 'error', text: err instanceof Error ? err.message : 'Átutalás sikertelen.' });
+    } finally {
+      setCoinBusy(false);
+    }
+  };
+
   // Munkamenet visszaállítása (a token csak a böngésző memóriájában él)
   useEffect(() => {
     setBooting(false);
@@ -139,6 +354,26 @@ export function OwnerApp() {
     }
   };
 
+  const loginWithCode = async (event: FormEvent) => {
+    event.preventDefault();
+    setLoginError('');
+    try {
+      const res = await apiFetch<{ token: string; user: { username: string; role: string } }>(
+        '/api/owner/code-login',
+        {
+          method: 'POST',
+          body: JSON.stringify({ code: ownerCodeLogin.trim() }),
+        }
+      );
+      setAuthToken(res.token);
+      setTokenState(res.token);
+      setOwnerName(res.user.username);
+      setOwnerCodeLogin('');
+    } catch (err) {
+      setLoginError(err instanceof Error ? err.message : 'Hibás tulajdonosi kód.');
+    }
+  };
+
   useEffect(() => {
     if (!token) return;
     void loadConfig().catch((err) => {
@@ -148,6 +383,11 @@ export function OwnerApp() {
     });
     void loadOverview();
   }, [token, loadConfig, loadOverview]);
+
+  useEffect(() => {
+    if (!token || section !== 'moderators') return;
+    void loadStaff();
+  }, [token, section, loadStaff]);
 
   const logout = async () => {
     await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
@@ -326,7 +566,7 @@ export function OwnerApp() {
 
           {booting ? (
             <p className="py-8 text-center text-sm text-slate-500">Betöltés...</p>
-          ) : (
+          ) : loginMode === 'account' ? (
             <form onSubmit={login} className="space-y-4">
               <label className="block text-sm font-semibold text-slate-700">
                 Tulajdonosi e-mail vagy felhasználónév
@@ -364,6 +604,71 @@ export function OwnerApp() {
                 Kizárólag tulajdonosi jogosultságú fiók léphet be. A jogosultságot a szerver is ellenőrzi minden
                 műveletnél.
               </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setLoginMode('code');
+                  setLoginError('');
+                }}
+                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-amber-300 bg-amber-50 text-sm font-semibold text-amber-800 hover:bg-amber-100"
+              >
+                <KeyRound className="h-4 w-4" /> Belépés tulajdonosi kóddal
+              </button>
+            </form>
+            ) : (
+            <form onSubmit={loginWithCode} className="space-y-4">
+              <label className="block text-sm font-semibold text-slate-700">
+                Közös tulajdonosi belépőkód
+                <input
+                  value={ownerCodeLogin}
+                  onChange={(e) => setOwnerCodeLogin(e.target.value)}
+                  required
+                  autoFocus
+                  autoComplete="off"
+                  placeholder="Illeszd be a tulajdonosi kódot"
+                  className="mt-1.5 h-12 w-full rounded-xl border border-slate-300 bg-white px-4 font-mono text-base text-slate-900 focus:border-sky-500 focus:outline-none"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard
+                    .readText()
+                    .then((text) => {
+                      if (text.trim()) {
+                        setOwnerCodeLogin(text.trim());
+                        setLoginError('');
+                      }
+                    })
+                    .catch(() =>
+                      setLoginError('A böngésző nem engedte a beillesztést. Illeszd be kézzel (Ctrl+V).')
+                    );
+                }}
+                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-sky-300 bg-sky-50 text-sm font-semibold text-sky-700 hover:bg-sky-100"
+              >
+                Beillesztés a vágólapról
+              </button>
+              {loginError && (
+                <p role="alert" className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                  {loginError}
+                </p>
+              )}
+              <button
+                type="submit"
+                className="flex h-13 min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-amber-400 text-base font-bold text-slate-950 hover:bg-amber-300"
+              >
+                <KeyRound className="h-5 w-5" /> Belépés a kóddal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLoginMode('account');
+                  setLoginError('');
+                }}
+                className="w-full text-center text-xs font-semibold text-slate-500 hover:text-slate-700"
+              >
+                Vissza a fiókos belépéshez
+              </button>
             </form>
           )}
         </div>
@@ -1077,6 +1382,487 @@ export function OwnerApp() {
               </div>
             )}
 
+            {section === 'ownerCode' && (
+              <div className="space-y-4">
+                <div className="space-y-4 rounded-2xl border border-amber-200 bg-white p-5">
+                  <div>
+                    <h2 className="font-display text-lg font-bold">Közös tulajdonosi belépőkód</h2>
+                    <p className="mt-1 text-sm text-slate-500">
+                      Ez a közös kód nyitja a Tulajdonosi Központ védett belépését. Oszd meg a többi tulajdonossal – a
+                      kód csak nekik jelenik meg.
+                    </p>
+                  </div>
+
+                  {ownerCode ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <code className="min-w-0 flex-1 truncate rounded-xl bg-slate-900 px-4 py-3 font-mono text-sm text-emerald-300">
+                        {showOwnerCode ? ownerCode : '••••••••••••'}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() => setShowOwnerCode((v) => !v)}
+                        className="min-h-[40px] rounded-xl border border-sky-300 bg-white px-4 text-sm font-semibold text-sky-700"
+                      >
+                        {showOwnerCode ? 'Elrejtés' : 'Mutat'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard
+                            .writeText(ownerCode)
+                            .then(() => setOwnerCodeMsg('A kód a vágólapra került.'))
+                            .catch(() => setOwnerCodeMsg('A másolás nem sikerült, jelöld ki kézzel.'));
+                        }}
+                        className="min-h-[40px] rounded-xl border border-sky-300 bg-white px-4 text-sm font-semibold text-sky-700"
+                      >
+                        Másolás
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="text-sm text-slate-500">Még nincs beállítva közös tulajdonosi belépőkód.</p>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => void saveOwnerCode('')}
+                    disabled={ownerCodeBusy}
+                    className="min-h-[44px] w-full rounded-xl bg-amber-400 text-sm font-bold text-slate-950 hover:bg-amber-300 disabled:opacity-50"
+                  >
+                    {ownerCodeBusy ? 'Folyamatban...' : 'Új véletlen kód generálása'}
+                  </button>
+
+                  <div className="flex flex-wrap gap-2">
+                    <input
+                      value={ownerCodeInput}
+                      onChange={(e) => setOwnerCodeInput(e.target.value)}
+                      placeholder="Saját kód (min. 10 karakter)"
+                      className="h-11 min-w-[200px] flex-1 rounded-xl border border-sky-300 px-4 text-sm focus:border-sky-500 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void saveOwnerCode(ownerCodeInput.trim())}
+                      disabled={ownerCodeBusy || ownerCodeInput.trim().length < 10}
+                      className="min-h-[44px] rounded-xl bg-sky-500 px-5 text-sm font-bold text-white disabled:opacity-50"
+                    >
+                      Mentés
+                    </button>
+                  </div>
+
+                  {ownerCodeMsg && <p className="text-xs font-semibold text-emerald-700">{ownerCodeMsg}</p>}
+                </div>
+              </div>
+            )}
+
+            {section === 'coinEarning' && (
+              <div className="space-y-4">
+                <div className="space-y-4 rounded-2xl border border-sky-200 bg-white p-5">
+                  <div>
+                    <h2 className="font-display text-lg font-bold">HóCoin nyerés</h2>
+                    <p className="mt-1 text-sm text-slate-500">
+                      Kapcsold be, hol lehet HóCooint nyerni, és válaszd ki, melyik menüben legyen most a beváltás. A
+                      HóCoin jóváírása automatikus a beváltás pillanatában.
+                    </p>
+                  </div>
+
+                  {[
+                    { key: 'enabled' as const, label: 'HóCoin nyerés összesen' },
+                    { key: 'dailyGift' as const, label: 'Napi ajándék engedélyezve' },
+                    { key: 'tasks' as const, label: 'Napi feladatok engedélyezve' },
+                  ].map((row) => (
+                    <label
+                      key={row.key}
+                      className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3"
+                    >
+                      <span className="text-sm font-semibold text-slate-700">{row.label}</span>
+                      <input
+                        type="checkbox"
+                        checked={coinEarn[row.key]}
+                        disabled={coinEarnBusy}
+                        onChange={(e) => void saveCoinEarning({ ...coinEarn, [row.key]: e.target.checked })}
+                        className="h-5 w-5 accent-sky-500"
+                      />
+                    </label>
+                  ))}
+
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Jelenleg aktív beváltási menü
+                    </label>
+                    <select
+                      value={coinEarn.activeMenu}
+                      disabled={coinEarnBusy}
+                      onChange={(e) => void saveCoinEarning({ ...coinEarn, activeMenu: e.target.value })}
+                      className="h-11 w-full rounded-xl border border-sky-300 px-3 text-sm focus:border-sky-500 focus:outline-none"
+                    >
+                      <option value="both">Mindkettő (napi ajándék + feladatok)</option>
+                      <option value="daily_gift">Csak napi ajándék</option>
+                      <option value="tasks">Csak napi feladatok</option>
+                    </select>
+                  </div>
+
+                  {coinEarnMsg && <p className="text-xs font-semibold text-emerald-700">{coinEarnMsg}</p>}
+                </div>
+              </div>
+            )}
+
+            {section === 'moderators' && (
+              <div className="space-y-4">
+                <div className="rounded-2xl border border-sky-200 bg-white p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="font-display text-lg font-bold">Moderátorok kezelése</h2>
+                      <p className="mt-1 text-sm text-slate-500">
+                        Felhasználók keresése és moderátorrá kinevezése. Csak a tulajdonos módosíthatja a szerepköröket.
+                        A jogosultságok automatikusan aktiválódnak a kinevezés után.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void loadStaff()}
+                      disabled={staffLoading}
+                      className="flex min-h-[40px] items-center gap-2 rounded-xl border border-sky-300 bg-white px-4 text-sm font-semibold text-sky-700 disabled:opacity-50"
+                    >
+                      {staffLoading ? 'Betöltés...' : 'Frissítés'}
+                    </button>
+                  </div>
+
+                  <div className="mt-4">
+                    <input
+                      value={staffSearch}
+                      onChange={(e) => setStaffSearch(e.target.value)}
+                      placeholder="Keresés felhasználónév vagy e-mail alapján..."
+                      className="h-11 w-full rounded-xl border border-sky-300 px-4 text-sm focus:border-sky-500 focus:outline-none"
+                    />
+                  </div>
+
+                  {staffError && (
+                    <p className="mt-3 rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-700">{staffError}</p>
+                  )}
+
+                  {staffLoading && staffList.length === 0 ? (
+                    <p className="py-8 text-center text-sm text-slate-500">Felhasználók betöltése...</p>
+                  ) : (
+                    <div className="mt-4 overflow-x-auto">
+                      <table className="w-full text-sm">
+                        <thead>
+                          <tr className="border-b border-sky-100 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                            <th className="px-3 py-2">Felhasználó</th>
+                            <th className="px-3 py-2">Szerepkör</th>
+                            <th className="px-3 py-2">Jogosultságok</th>
+                            <th className="px-3 py-2">Művelet</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-sky-50">
+                          {staffList
+                            .filter((u) => {
+                              const q = staffSearch.trim().toLowerCase();
+                              if (!q) return true;
+                              return u.username.toLowerCase().includes(q) || u.email.toLowerCase().includes(q);
+                            })
+                            .map((u) => {
+                              const roleLabels: Record<string, string> = {
+                                user: 'Felhasználó',
+                                helper_moderator: 'Segítő mod.',
+                                moderator: 'Moderátor',
+                                admin: 'Admin',
+                                head_admin: 'Főadmin',
+                                owner: 'Tulajdonos',
+                              };
+                              const roleColors: Record<string, string> = {
+                                user: 'bg-slate-100 text-slate-700',
+                                helper_moderator: 'bg-blue-100 text-blue-700',
+                                moderator: 'bg-emerald-100 text-emerald-700',
+                                admin: 'bg-amber-100 text-amber-700',
+                                head_admin: 'bg-rose-100 text-rose-700',
+                                owner: 'bg-purple-100 text-purple-700',
+                              };
+                              return (
+                                <tr key={u.id} className="hover:bg-sky-50/50">
+                                  <td className="px-3 py-3">
+                                    <div className="flex items-center gap-3">
+                                      {u.avatarUrl ? (
+                                        <img src={u.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
+                                      ) : (
+                                        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-100 text-xs font-bold text-sky-700">
+                                          {u.username.charAt(0).toUpperCase()}
+                                        </div>
+                                      )}
+                                      <div>
+                                        <p className="font-semibold text-slate-800">@{u.username}</p>
+                                        <p className="text-xs text-slate-500">{u.email}</p>
+                                      </div>
+                                    </div>
+                                  </td>
+                                  <td className="px-3 py-3">
+                                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${roleColors[u.role] ?? 'bg-slate-100 text-slate-700'}`}>
+                                      {roleLabels[u.role] ?? u.role}
+                                    </span>
+                                  </td>
+                                  <td className="px-3 py-3">
+                                    <div className="flex flex-wrap gap-1">
+                                      {Object.entries(u.permissions ?? {}).filter(([, v]) => v).map(([k]) => k).slice(0, 4).map((p) => (
+                                        <span key={p} className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                                          {p}
+                                        </span>
+                                      ))}
+                                      {Object.entries(u.permissions ?? {}).filter(([, v]) => v).length > 4 && (
+                                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
+                                          +{Object.entries(u.permissions ?? {}).filter(([, v]) => v).length - 4}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </td>
+                                  <td className="px-3 py-3">
+                                    {u.role === 'owner' ? (
+                                      <span className="text-xs text-slate-400">Nem módosítható</span>
+                                    ) : (
+                                      <select
+                                        value={u.role}
+                                        onChange={async (e) => {
+                                          const newRole = e.target.value;
+                                          try {
+                                            await apiFetch(`/api/owner/staff/${u.id}/role`, {
+                                              method: 'POST',
+                                              body: JSON.stringify({ role: newRole }),
+                                            });
+                                            notify('ok', `@${u.username} szerepköre frissítve: ${roleLabels[newRole] ?? newRole}`);
+                                            await loadStaff();
+                                          } catch (err) {
+                                            notify('error', err instanceof Error ? err.message : 'Szerepkör módosítása sikertelen.');
+                                          }
+                                        }}
+                                        className="h-9 rounded-lg border border-sky-300 px-2 text-xs font-semibold focus:border-sky-500 focus:outline-none"
+                                      >
+                                        <option value="user">Felhasználó</option>
+                                        <option value="helper_moderator">Segítő mod.</option>
+                                        <option value="moderator">Moderátor</option>
+                                        <option value="admin">Admin</option>
+                                        <option value="head_admin">Főadmin</option>
+                                      </select>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                        </tbody>
+                      </table>
+                      {staffList.filter((u) => {
+                        const q = staffSearch.trim().toLowerCase();
+                        if (!q) return true;
+                        return u.username.toLowerCase().includes(q) || u.email.toLowerCase().includes(q);
+                      }).length === 0 && (
+                        <p className="py-8 text-center text-sm text-slate-500">Nincs találat.</p>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm leading-relaxed text-amber-900">
+                  <p className="flex items-center gap-2 font-bold">
+                    <AlertTriangle className="h-4 w-4" /> Fontos
+                  </p>
+                  <p className="mt-2">
+                    A szerepkör-váltás azonnal érvénybe lép. A moderátori jogosultságok automatikusan aktiválódnak
+                    a kinevezés után, és visszavonáskor azonnal megszűnnek. Csak a tulajdonos módosíthatja a szerepköröket.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {section === 'coins' && (
+              <div className="space-y-4">
+                <div className="rounded-2xl border border-sky-200 bg-white p-5">
+                  <h2 className="font-display text-lg font-bold">Coin átutalás</h2>
+                  <p className="mt-1 text-sm text-slate-500">
+                    HóCoin jóváírása felhasználóknak. Keresd meg a felhasználót, add meg az összeget, és utald át.
+                  </p>
+
+                  <div className="mt-4 flex gap-2">
+                    <input
+                      value={coinSearch}
+                      onChange={(e) => setCoinSearch(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void searchCoinUsers();
+                        }
+                      }}
+                      placeholder="Keresés felhasználónév vagy e-mail alapján..."
+                      className="h-11 flex-1 rounded-xl border border-sky-300 px-4 text-sm focus:border-sky-500 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void searchCoinUsers()}
+                      disabled={coinSearching}
+                      className="flex h-11 items-center gap-2 rounded-xl bg-sky-500 px-4 text-sm font-bold text-white disabled:opacity-50"
+                    >
+                      {coinSearching ? 'Keresés...' : 'Keresés'}
+                    </button>
+                  </div>
+
+                  {coinSearchError && (
+                    <p className="mt-3 rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-700">{coinSearchError}</p>
+                  )}
+
+                  {coinResults.length > 0 && (
+                    <div className="mt-4 overflow-x-auto">
+                      <table className="w-full text-sm">
+                        <thead>
+                          <tr className="border-b border-sky-100 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                            <th className="px-3 py-2">Felhasználó</th>
+                            <th className="px-3 py-2">Egyenleg</th>
+                            <th className="px-3 py-2">Művelet</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-sky-50">
+                          {coinResults.map((u) => (
+                            <tr
+                              key={u.id}
+                              className={`hover:bg-sky-50/50 ${selectedCoinUser?.id === u.id ? 'bg-sky-50' : ''}`}
+                            >
+                              <td className="px-3 py-3">
+                                <div className="flex items-center gap-3">
+                                  {u.avatarUrl ? (
+                                    <img src={u.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
+                                  ) : (
+                                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-100 text-xs font-bold text-sky-700">
+                                      {u.username.charAt(0).toUpperCase()}
+                                    </div>
+                                  )}
+                                  <div>
+                                    <p className="font-semibold text-slate-800">@{u.username}</p>
+                                    <p className="text-xs text-slate-500">{u.email}</p>
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="px-3 py-3">
+                                <span className="font-bold text-amber-600">{u.hocoins.toLocaleString('hu-HU')} HóCoin</span>
+                              </td>
+                              <td className="px-3 py-3">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedCoinUser(u);
+                                    setCoinMessage(null);
+                                  }}
+                                  className="flex h-9 items-center gap-1.5 rounded-lg border border-sky-300 bg-white px-3 text-xs font-semibold text-sky-700 hover:bg-sky-50"
+                                >
+                                  Kiválasztás
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  {coinResults.length === 0 && coinSearch.trim() && !coinSearching && (
+                    <p className="mt-4 py-6 text-center text-sm text-slate-500">Nincs találat. Próbálj más keresési kifejezést.</p>
+                  )}
+                </div>
+
+                {selectedCoinUser && (
+                  <div className="rounded-2xl border border-sky-200 bg-white p-5">
+                    <h3 className="font-display text-base font-bold">
+                      Átutalás: @{selectedCoinUser.username}
+                    </h3>
+                    <p className="mt-1 text-sm text-slate-500">
+                      Jelenlegi egyenleg: <span className="font-bold text-amber-600">{selectedCoinUser.hocoins.toLocaleString('hu-HU')} HóCoin</span>
+                    </p>
+
+                    <div className="mt-4">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">Gyors összegek</p>
+                      <div className="flex flex-wrap gap-2">
+                        {[1, 10, 100, 1000, 10000].map((amt) => (
+                          <button
+                            key={amt}
+                            type="button"
+                            onClick={() => setCoinAmount(String(amt))}
+                            className={`flex h-10 items-center gap-1 rounded-xl border px-4 text-sm font-bold transition-colors ${
+                              coinAmount === String(amt)
+                                ? 'border-sky-500 bg-sky-500 text-white'
+                                : 'border-sky-300 bg-white text-sky-700 hover:bg-sky-50'
+                            }`}
+                          >
+                            +{amt.toLocaleString('hu-HU')}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                      <label className="block text-sm font-semibold text-slate-700">
+                        Összeg (negatív = levonás)
+                        <input
+                          type="number"
+                          value={coinAmount}
+                          onChange={(e) => setCoinAmount(e.target.value)}
+                          placeholder="pl. 100"
+                          className="mt-1.5 h-11 w-full rounded-xl border border-sky-300 px-3 text-sm focus:border-sky-500 focus:outline-none"
+                        />
+                      </label>
+                      <label className="block text-sm font-semibold text-slate-700">
+                        Indoklás (opcionális)
+                        <input
+                          value={coinReason}
+                          onChange={(e) => setCoinReason(e.target.value)}
+                          placeholder="pl. Verseny jutalom"
+                          className="mt-1.5 h-11 w-full rounded-xl border border-sky-300 px-3 text-sm focus:border-sky-500 focus:outline-none"
+                        />
+                      </label>
+                    </div>
+
+                    {coinMessage && (
+                      <div
+                        role="status"
+                        className={`mt-3 rounded-xl border px-4 py-3 text-sm ${
+                          coinMessage.kind === 'ok'
+                            ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                            : 'border-rose-300 bg-rose-50 text-rose-800'
+                        }`}
+                      >
+                        {coinMessage.text}
+                      </div>
+                    )}
+
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void transferCoins()}
+                        disabled={coinBusy || !coinAmount}
+                        className="flex h-11 items-center gap-2 rounded-xl bg-amber-500 px-5 text-sm font-bold text-white disabled:opacity-50"
+                      >
+                        {coinBusy ? 'Átutalás...' : 'Átutalás végrehajtása'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedCoinUser(null);
+                          setCoinAmount('');
+                          setCoinReason('');
+                          setCoinMessage(null);
+                        }}
+                        className="flex h-11 items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700"
+                      >
+                        Mégse
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm leading-relaxed text-amber-900">
+                  <p className="flex items-center gap-2 font-bold">
+                    <AlertTriangle className="h-4 w-4" /> Fontos
+                  </p>
+                  <p className="mt-2">
+                    Az átutalás azonnal jóváírásra kerül a felhasználó egyenlegén. Negatív összeggel levonás is
+                    végezhető. A tranzakció naplózásra kerül.
+                  </p>
+                </div>
+              </div>
+            )}
+
             {section === 'newyear' && (
               <div className="space-y-5">
                 <div className="rounded-2xl border border-amber-300/60 bg-gradient-to-r from-amber-500/20 via-sky-500/10 to-amber-500/20 p-5 text-center">
@@ -1189,7 +1975,8 @@ export function OwnerApp() {
                   <form
                     onSubmit={async (e) => {
                       e.preventDefault();
-                      const fd = new FormData(e.currentTarget);
+                      const form = e.currentTarget;
+                      const fd = new FormData(form);
                       const username = String(fd.get('username') ?? '').trim();
                       const coins = Number(fd.get('coins') ?? 0);
                       const reason = String(fd.get('reason') ?? '').trim();
@@ -1200,7 +1987,7 @@ export function OwnerApp() {
                           body: JSON.stringify({ username, coins, reason: reason || 'Tulajdonosi kiosztás' }),
                         });
                         notify('ok', `${res.coins} HóCoin kiosztva @${res.username} részére.`);
-                        e.currentTarget.reset();
+                        form.reset();
                       } catch (err) {
                         notify('error', err instanceof Error ? err.message : 'Kiosztás sikertelen.');
                       }

@@ -395,6 +395,7 @@ export function ProfileView({
                     badges={profile.badges}
                     isVerifiedCreator={profile.isVerifiedCreator}
                     isPremium={profile.isPremium}
+                    premiumPlan={profile.premiumPlan}
                     maxBadges={4}
                   />
                 </div>

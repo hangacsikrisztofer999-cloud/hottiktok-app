@@ -82,6 +82,8 @@ interface HoMessengerViewProps {
   currentUser: User;
   lockMessages?: boolean;
   initialPartner?: { id: string; username: string; avatarUrl: string } | null;
+  initialGroupId?: string | null;
+  onClearInitialGroup: () => void;
   realtime?: ReturnType<typeof useMessengerRealtime>;
   platformState?: PlatformState;
   onClearInitialPartner: () => void;
@@ -98,6 +100,8 @@ export function HoMessengerView({
   currentUser,
   lockMessages = false,
   initialPartner,
+  initialGroupId = null,
+  onClearInitialGroup,
   realtime,
   platformState,
   onClearInitialPartner,
@@ -298,6 +302,26 @@ export function HoMessengerView({
       // ignore
     }
   }, []);
+
+  useEffect(() => {
+    if (initialGroupId) void loadGroups();
+  }, [initialGroupId, loadGroups]);
+
+  useEffect(() => {
+    if (!initialGroupId) return;
+    const g = groups.find((item) => item.id === initialGroupId);
+    if (!g) return;
+    setTab('groups');
+    setActiveGroup({
+      id: g.id,
+      name: g.name,
+      description: g.description,
+      avatarUrl: g.avatarUrl,
+      ownerId: g.ownerId,
+      membersCount: g.membersCount,
+    });
+    onClearInitialGroup();
+  }, [initialGroupId, groups, onClearInitialGroup]);
 
   const loadThread = useCallback(
     async (partnerId: string) => {
@@ -545,7 +569,22 @@ export function HoMessengerView({
     }
 
     if (n.type === 'follow') onOpenUserProfile(n.actorUsername);
-    else if (n.type === 'message') {
+    else if (n.type === 'group' && n.entityId) {
+      const g = groups.find((item) => item.id === n.entityId);
+      setTab('groups');
+      if (g) {
+        setActiveGroup({
+          id: g.id,
+          name: g.name,
+          description: g.description,
+          avatarUrl: g.avatarUrl,
+          ownerId: g.ownerId,
+          membersCount: g.membersCount,
+        });
+      } else {
+        void loadGroups();
+      }
+    } else if (n.type === 'message') {
       setTab('messages');
       setActivePartner({ id: n.actorId, username: n.actorUsername, avatarUrl: n.actorAvatar });
     } else if (n.entityId) {

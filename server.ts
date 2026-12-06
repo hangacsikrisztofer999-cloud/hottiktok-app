@@ -28,6 +28,10 @@ import {
   checkLockout,
   clearFailedAttempts,
   createSession,
+  DEFAULT_ADMIN_PERMISSIONS,
+  DEFAULT_HEAD_ADMIN_PERMISSIONS,
+  DEFAULT_HELPER_MODERATOR_PERMISSIONS,
+  DEFAULT_MODERATOR_PERMISSIONS,
   findBannedWordsInText,
   generateNumericCode,
   generateTotpSecret,
@@ -54,10 +58,11 @@ import {
 } from './server/security.ts';
 import type { AuthedRequest } from './server/security.ts';
 import { sendWebPushToUser } from './server/push.ts';
-import { initWebSocketServer, isUserSocketOnline } from './server/ws.ts';
+import { broadcastAll, initWebSocketServer, isUserSocketOnline } from './server/ws.ts';
 import { createMessengerRouter } from './server/routes/messengerRoutes.ts';
 import { createCommunityRouter } from './server/routes/communityRoutes.ts';
 import { createEconomyRouter } from './server/routes/economyRoutes.ts';
+import { createLiveRouter } from './server/routes/liveRoutes.ts';
 import { createPortalRouter } from './server/routes/portalRoutes.ts';
 import { createOwnerRouter } from './server/routes/ownerRoutes.ts';
 import { createPaymentRouter } from './server/routes/paymentRoutes.ts';
@@ -66,6 +71,7 @@ import { createRoomsAndCreatorRouter } from './server/routes/roomsAndCreatorRout
 import { createStudioRouter } from './server/routes/studioRoutes.ts';
 import { createGovernanceRouter } from './server/routes/governanceRoutes.ts';
 import { createModerationRouter, evaluateAutoModText } from './server/routes/moderationRoutes.ts';
+import { createModeratorRouter } from './server/routes/moderatorRoutes.ts';
 import { createStickerAndContestRouter } from './server/routes/stickerAndContestRoutes.ts';
 import { startOwnerSite } from './server/ownerSite.ts';
 import {
@@ -195,6 +201,7 @@ function sanitizeUser(row: Record<string, unknown>) {
     lockReason: String(row.lock_reason ?? ''),
     isVerifiedCreator: Number(row.is_verified_creator ?? 0) === 1,
     isPremium: isPremiumActive,
+    premiumPlan: isPremiumActive && row.premium_plan ? String(row.premium_plan) : null,
     premiumUntil,
     warningsCount: Number(row.warnings_count ?? 0),
     hocoins: Number(row.hocoins ?? 50),
@@ -1120,6 +1127,9 @@ async function startServer() {
 
     const isPremiumActive =
       user.is_premium === 1 && (!user.premium_until || new Date(user.premium_until).getTime() > Date.now());
+    const premiumPlanRow = db.prepare('SELECT premium_plan FROM users WHERE id = ?').get(user.id) as
+      | { premium_plan: string | null }
+      | undefined;
 
     res.json({
       user: {
@@ -1137,6 +1147,7 @@ async function startServer() {
         isLocked: user.is_locked === 1,
         isVerifiedCreator: user.is_verified_creator === 1,
         isPremium: isPremiumActive,
+        premiumPlan: isPremiumActive ? premiumPlanRow?.premium_plan ?? null : null,
         premiumUntil: user.premium_until,
         warningsCount: user.warnings_count,
         hocoins: user.hocoins,
@@ -2343,6 +2354,13 @@ async function startServer() {
         isPremium:
           Number(userRow.is_premium ?? 0) === 1 &&
           (!userRow.premium_until || new Date(String(userRow.premium_until)).getTime() > Date.now()),
+        premiumPlan:
+          Number(userRow.is_premium ?? 0) === 1 &&
+          (!userRow.premium_until || new Date(String(userRow.premium_until)).getTime() > Date.now())
+            ? userRow.premium_plan
+              ? String(userRow.premium_plan)
+              : null
+            : null,
         isOnline:
           Number(userRow.show_online_status ?? 1) === 1 &&
           (isUserSocketOnline(targetId) ||
@@ -2698,6 +2716,7 @@ async function startServer() {
   app.use('/api', createMessengerRouter(createNotification));
   app.use('/api', createCommunityRouter(createNotification));
   app.use('/api', createEconomyRouter(createNotification));
+  app.use('/api', createLiveRouter());
   app.use('/api', createPortalRouter());
   app.use('/api', createOwnerRouter(createNotification));
   app.use('/api', createPaymentRouter(createNotification));
@@ -2706,6 +2725,7 @@ async function startServer() {
   app.use('/api', createStudioRouter());
   app.use('/api', createGovernanceRouter());
   app.use('/api', createModerationRouter(createNotification));
+  app.use('/api', createModeratorRouter(createNotification));
   app.use('/api', createStickerAndContestRouter(createNotification));
 
   // ==================== REPORTS ====================
@@ -2788,6 +2808,29 @@ async function startServer() {
     }
 
     res.json({ ok: true, role: 'admin', adminElevated: true });
+  });
+
+  // ==================== KÖZÖS MODERÁTORI BELÉPŐKÓD (TULAJDONOS / MEGERŐSÍTETT ADMIN) ====================
+  app.get('/api/admin/staff-code', requirePermission('can_manage_admins'), (_req: AuthedRequest, res: Response) => {
+    res.json({ code: getSetting('admin_passcode_display') || null });
+  });
+
+  app.post('/api/admin/staff-code', requirePermission('can_manage_admins'), async (req: AuthedRequest, res: Response) => {
+    const actor = req.authUser!;
+    const provided = typeof req.body.code === 'string' ? req.body.code.trim() : '';
+    let code = provided;
+    if (!code) {
+      const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      code = Array.from({ length: 12 }, () => alphabet[crypto.randomInt(0, alphabet.length)]).join('');
+    }
+    if (code.length < 8 || code.length > 128) {
+      res.status(400).json({ error: 'A belépőkódnak 8 és 128 karakter között kell lennie.' });
+      return;
+    }
+    setSetting('admin_passcode_hash', await hashPassword(code));
+    setSetting('admin_passcode_display', code);
+    logAdminAction(actor, 'STAFF_CODE_SET', 'settings', null, 'Közös moderátori belépőkód beállítva');
+    res.json({ ok: true, code });
   });
 
   app.post('/api/admin/elevate', requireAuth, async (req: AuthedRequest, res: Response) => {
@@ -3095,6 +3138,57 @@ async function startServer() {
     if (role === 'user') {
       db.prepare('DELETE FROM admin_permissions WHERE user_id = ?').run(targetId);
       db.prepare('UPDATE sessions SET admin_elevated = 0 WHERE user_id = ?').run(targetId);
+    } else if (['head_admin', 'admin', 'moderator', 'helper_moderator'].includes(role)) {
+      const defaults =
+        role === 'head_admin'
+          ? DEFAULT_HEAD_ADMIN_PERMISSIONS
+          : role === 'admin'
+            ? DEFAULT_ADMIN_PERMISSIONS
+            : role === 'helper_moderator'
+              ? DEFAULT_HELPER_MODERATOR_PERMISSIONS
+              : DEFAULT_MODERATOR_PERMISSIONS;
+      db.prepare(
+        `INSERT INTO admin_permissions (
+          user_id, can_manage_users, can_delete_videos, can_moderate_comments, can_manage_bans,
+          can_manage_reports, can_grant_badges, can_send_system_messages, can_send_global_announcements,
+          can_edit_moderation, can_view_settings, can_edit_settings, can_manage_admins, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET
+          can_manage_users = excluded.can_manage_users,
+          can_delete_videos = excluded.can_delete_videos,
+          can_moderate_comments = excluded.can_moderate_comments,
+          can_manage_bans = excluded.can_manage_bans,
+          can_manage_reports = excluded.can_manage_reports,
+          can_grant_badges = excluded.can_grant_badges,
+          can_send_system_messages = excluded.can_send_system_messages,
+          can_send_global_announcements = excluded.can_send_global_announcements,
+          can_edit_moderation = excluded.can_edit_moderation,
+          can_view_settings = excluded.can_view_settings,
+          can_edit_settings = excluded.can_edit_settings,
+          can_manage_admins = excluded.can_manage_admins,
+          updated_at = excluded.updated_at`
+      ).run(
+        targetId,
+        defaults.can_manage_users ? 1 : 0,
+        defaults.can_delete_videos ? 1 : 0,
+        defaults.can_moderate_comments ? 1 : 0,
+        defaults.can_manage_bans ? 1 : 0,
+        defaults.can_manage_reports ? 1 : 0,
+        defaults.can_grant_badges ? 1 : 0,
+        defaults.can_send_system_messages ? 1 : 0,
+        defaults.can_send_global_announcements ? 1 : 0,
+        defaults.can_edit_moderation ? 1 : 0,
+        defaults.can_view_settings ? 1 : 0,
+        defaults.can_edit_settings ? 1 : 0,
+        defaults.can_manage_admins ? 1 : 0,
+        new Date().toISOString()
+      );
+    } else if (role === 'editor') {
+      db.prepare(
+        `INSERT INTO user_editor_permissions (user_id, can_edit_blog, can_edit_announcements, can_edit_podcast, can_edit_academy, can_edit_map, can_edit_archive, updated_at)
+                  VALUES (?, 1, 0, 1, 1, 0, 0, ?)
+         ON CONFLICT(user_id) DO NOTHING`
+      ).run(targetId, new Date().toISOString());
     }
     logAdminAction(adminUser, 'STAFF_ROLE_CHANGED', 'user', targetId, `@${target.username}: ${role}`);
     res.json({ ok: true });
@@ -3390,12 +3484,16 @@ async function startServer() {
           'INSERT INTO announcements (id, author_id, title, body, kind, image_url, is_featured, starts_at, expires_at, updated_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         ).run(id, adminUser.id, title, body, kind, imageUrl, isFeatured, startsAt, expiresAt, now, now);
 
-        const activeUsers = db.prepare('SELECT id FROM users WHERE is_banned = 0 AND id != ?').all(adminUser.id) as {
-          id: string;
-        }[];
-        for (const u of activeUsers) {
-          createNotification(u.id, adminUser.id, 'news', id, `Új hír: ${title}`);
-        }
+        broadcastAll('announcement:new', {
+          id,
+          title,
+          body,
+          kind,
+          imageUrl,
+          isFeatured: isFeatured === 1,
+          authorUsername: adminUser.username,
+          createdAt: now,
+        });
         logAdminAction(adminUser, 'ANNOUNCEMENT_CREATED', 'announcement', id, title);
         res.status(201).json({ id, imageUrl });
       } catch (err) {
@@ -3447,6 +3545,21 @@ async function startServer() {
     }
   );
 
+  app.get(
+    '/api/admin/announcements',
+    requirePermission('can_send_global_announcements'),
+    (_req: AuthedRequest, res: Response) => {
+      const rows = db
+        .prepare(
+          `SELECT a.id, a.title, a.body, a.kind, a.image_url, a.created_at, u.username AS author_username
+           FROM announcements a LEFT JOIN users u ON u.id = a.author_id
+           ORDER BY a.created_at DESC LIMIT 100`
+        )
+        .all();
+      res.json(rows);
+    }
+  );
+
   app.delete('/api/admin/announcements/:id', requirePermission('can_send_global_announcements'), (req: AuthedRequest, res: Response) => {
     const actor = req.authUser!;
     const id = String(req.params.id);
@@ -3456,6 +3569,8 @@ async function startServer() {
     if (existing?.image_url) safeUnlinkUpload(existing.image_url);
     db.prepare('DELETE FROM announcements WHERE id = ?').run(id);
     logAdminAction(actor, 'ANNOUNCEMENT_DELETED', 'announcement', id, 'Közlemény törölve');
+    broadcastAll('announcement:deleted', { id });
+    broadcastAll('platform:updated', { ts: Date.now() });
     res.json({ ok: true });
   });
 

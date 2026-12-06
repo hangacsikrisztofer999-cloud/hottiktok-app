@@ -23,6 +23,7 @@ import {
   PERMISSION_KEYS,
   checkLockout,
   clearFailedAttempts,
+  createSession,
   generateTotpSecret,
   getEffectivePermissions,
   hashPassword,
@@ -110,6 +111,94 @@ export function createOwnerRouter(
     logAdminAction({ id: user.id, username: user.username, role: 'owner' }, 'OWNER_CLAIMED', 'user', user.id, 'Tulajdonosi rang aktiválva');
 
     res.json({ ok: true, role: 'owner', adminElevated: true });
+  });
+
+  // Belépés kizárólag a közös tulajdonosi kóddal (a tulajdonosi weboldalon)
+  router.post('/owner/code-login', async (req: AuthedRequest, res: Response) => {
+    const ip = req.ip ?? '';
+    const lockKey = `owner_code_login:${ip}`;
+    const lock = checkLockout(lockKey);
+    if (lock.locked) {
+      res.status(429).json({
+        error: `Túl sok sikertelen kódbeírás. Zárolva ${Math.ceil(lock.remainingSeconds / 60)} percre.`,
+      });
+      return;
+    }
+
+    const code = typeof req.body.code === 'string' ? req.body.code.trim() : '';
+    const envPasscode = process.env.OWNER_PASSCODE?.trim() ?? '';
+    const storedHash = getSetting('owner_passcode_hash');
+
+    let verified = false;
+    if (code && envPasscode && safeEqualString(code, envPasscode)) {
+      verified = true;
+    } else if (code && storedHash) {
+      verified = await verifyPassword(code, storedHash);
+    }
+
+    if (!verified) {
+      const attempt = recordFailedAttempt(lockKey, 5);
+      res.status(401).json({
+        error: attempt.locked
+          ? 'Hibás tulajdonosi kód. A belépés 15 percre zárolva lett.'
+          : `Hibás tulajdonosi kód. Hátralévő próba: ${attempt.remainingAttempts}.`,
+      });
+      return;
+    }
+
+    const owner = db.prepare("SELECT id, username FROM users WHERE role = 'owner' LIMIT 1").get() as
+      | { id: string; username: string }
+      | undefined;
+    if (!owner) {
+      res.status(404).json({ error: 'Nincs beállítva tulajdonosi fiók ehhez a kódhoz.' });
+      return;
+    }
+
+    clearFailedAttempts(lockKey);
+    const token = createSession(owner.id, true, {
+      ipAddress: ip,
+      userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : '',
+    });
+    logAdminAction(
+      { id: owner.id, username: owner.username, role: 'owner' },
+      'OWNER_CODE_LOGIN',
+      'user',
+      owner.id,
+      'Tulajdonosi belépés közös kóddal'
+    );
+
+    res.json({ token, user: { id: owner.id, username: owner.username, role: 'owner' } });
+  });
+
+  // Közös tulajdonosi belépőkód (megtekintés / beállítás)
+  router.get('/owner/access-code', requireStaff, (req: AuthedRequest, res: Response) => {
+    if (req.authUser!.role !== 'owner') {
+      res.status(403).json({ error: 'Csak a tulajdonos tekintheti meg a közös belépőkódot.' });
+      return;
+    }
+    res.json({ code: getSetting('owner_access_code_display') || null });
+  });
+
+  router.post('/owner/access-code', requireStaff, async (req: AuthedRequest, res: Response) => {
+    const actor = req.authUser!;
+    if (actor.role !== 'owner') {
+      res.status(403).json({ error: 'Csak a tulajdonos állíthatja be a közös belépőkódot.' });
+      return;
+    }
+    const provided = typeof req.body.code === 'string' ? req.body.code.trim() : '';
+    let code = provided;
+    if (!code) {
+      const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      code = Array.from({ length: 14 }, () => alphabet[crypto.randomInt(0, alphabet.length)]).join('');
+    }
+    if (code.length < 10 || code.length > 128) {
+      res.status(400).json({ error: 'A tulajdonosi belépőkódnak 10 és 128 karakter között kell lennie.' });
+      return;
+    }
+    setSetting('owner_passcode_hash', await hashPassword(code));
+    setSetting('owner_access_code_display', code);
+    logAdminAction(actor, 'OWNER_ACCESS_CODE_SET', 'settings', null, 'Közös tulajdonosi belépőkód frissítve');
+    res.json({ ok: true, code });
   });
 
   // Elevated Owner verification (if already owner, verify owner passcode)
@@ -287,7 +376,7 @@ export function createOwnerRouter(
   });
 
   // ==================== STAFF & 12-PERMISSION RBAC MATRIX ====================
-  router.get('/owner/staff', requireStaff, (req: AuthedRequest, res: Response) => {
+  router.get('/owner/staff', requirePermission('can_manage_admins'), (req: AuthedRequest, res: Response) => {
     if (req.authUser!.role !== 'owner' && !req.permissions?.can_manage_admins) {
       res.status(403).json({ error: 'Nincs jogosultságod az adminisztrátorok listájának megtekintéséhez.' });
       return;
@@ -296,11 +385,11 @@ export function createOwnerRouter(
     const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
     const rows = db
       .prepare(
-        `SELECT id, username, email, avatar_url, role, is_banned, created_at, last_seen_at
+        `SELECT id, username, email, avatar_url, role, is_banned, hocoins, created_at, last_seen_at
          FROM users
-         WHERE ${q ? '(LOWER(username) LIKE ? OR LOWER(email) LIKE ?)' : "role IN ('owner', 'head_admin', 'admin', 'moderator', 'helper_moderator')"}
+         WHERE 1 = 1 ${q ? 'AND (LOWER(username) LIKE ? OR LOWER(email) LIKE ?)' : ''}
          ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'head_admin' THEN 1 WHEN 'admin' THEN 2 WHEN 'moderator' THEN 3 WHEN 'helper_moderator' THEN 4 ELSE 5 END, created_at DESC
-         LIMIT 80`
+         LIMIT 200`
       )
       .all(...(q ? [`%${q}%`, `%${q}%`] : [])) as Record<string, unknown>[];
 
@@ -312,6 +401,7 @@ export function createOwnerRouter(
         avatarUrl: String(r.avatar_url ?? ''),
         role: String(r.role),
         isBanned: Number(r.is_banned ?? 0) === 1,
+        hocoins: Number(r.hocoins ?? 0),
         permissions: getEffectivePermissions(String(r.id), String(r.role)),
         createdAt: String(r.created_at),
       })),
@@ -368,7 +458,20 @@ export function createOwnerRouter(
           can_manage_reports, can_grant_badges, can_send_system_messages, can_send_global_announcements,
           can_edit_moderation, can_view_settings, can_edit_settings, can_manage_admins, updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(user_id) DO NOTHING`
+        ON CONFLICT(user_id) DO UPDATE SET
+          can_manage_users = excluded.can_manage_users,
+          can_delete_videos = excluded.can_delete_videos,
+          can_moderate_comments = excluded.can_moderate_comments,
+          can_manage_bans = excluded.can_manage_bans,
+          can_manage_reports = excluded.can_manage_reports,
+          can_grant_badges = excluded.can_grant_badges,
+          can_send_system_messages = excluded.can_send_system_messages,
+          can_send_global_announcements = excluded.can_send_global_announcements,
+          can_edit_moderation = excluded.can_edit_moderation,
+          can_view_settings = excluded.can_view_settings,
+          can_edit_settings = excluded.can_edit_settings,
+          can_manage_admins = excluded.can_manage_admins,
+          updated_at = excluded.updated_at`
       ).run(
         targetId,
         defaults.can_manage_users ? 1 : 0,
@@ -681,6 +784,10 @@ export function createOwnerRouter(
         christmasThemeEnabled: getSetting('christmas_theme_enabled') !== '0',
         registrationEnabled: getSetting('registration_enabled') !== '0',
         coinPurchaseEnabled: getSetting('coin_purchase_enabled') !== '0',
+        coinEarningEnabled: getSetting('coin_earning_enabled') !== '0',
+        coinEarningDailyGift: getSetting('coin_earning_daily_gift') !== '0',
+        coinEarningTasks: getSetting('coin_earning_tasks') !== '0',
+        coinEarningActiveMenu: getSetting('coin_earning_active_menu') ?? 'both',
         coinGiftingEnabled: getSetting('coin_gifting_enabled') !== '0',
         shopEnabled: getSetting('shop_enabled') !== '0',
         paymentMode: getSetting('payment_mode') === 'live' ? 'live' : 'test',
@@ -814,6 +921,13 @@ export function createOwnerRouter(
     }
     if (typeof body.creatorSupportEnabled === 'boolean') {
       setSetting('creator_support_enabled', body.creatorSupportEnabled ? '1' : '0');
+    }
+
+    if (typeof body.coinEarningEnabled === 'boolean') setSetting('coin_earning_enabled', body.coinEarningEnabled ? '1' : '0');
+    if (typeof body.coinEarningDailyGift === 'boolean') setSetting('coin_earning_daily_gift', body.coinEarningDailyGift ? '1' : '0');
+    if (typeof body.coinEarningTasks === 'boolean') setSetting('coin_earning_tasks', body.coinEarningTasks ? '1' : '0');
+    if (typeof body.coinEarningActiveMenu === 'string' && ['daily_gift', 'tasks', 'both'].includes(body.coinEarningActiveMenu)) {
+      setSetting('coin_earning_active_menu', body.coinEarningActiveMenu);
     }
 
     broadcastAll('platform:updated', { ts: Date.now() });
@@ -1365,7 +1479,7 @@ export function createOwnerRouter(
       .prepare("SELECT r.id, r.target_type, r.reason, r.created_at, u.username FROM reports r JOIN users u ON u.id = r.reporter_id WHERE r.status = 'open' ORDER BY r.created_at DESC LIMIT 15")
       .all() as Record<string, unknown>[];
     const openTickets = db
-      .prepare("SELECT t.id, t.subject, t.created_at, u.username FROM support_tickets t JOIN users u ON u.id = t.user_id WHERE t.status = 'open' ORDER BY t.created_at DESC LIMIT 15")
+      .prepare("SELECT t.id, t.subject, t.priority, t.created_at, u.username FROM support_tickets t JOIN users u ON u.id = t.user_id WHERE t.status = 'open' ORDER BY CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END, t.created_at DESC LIMIT 15")
       .all() as Record<string, unknown>[];
     const failedLogins = db
       .prepare('SELECT id, identifier, ip_address, failure_reason, created_at FROM login_logs WHERE success = 0 ORDER BY created_at DESC LIMIT 15')
@@ -1387,7 +1501,7 @@ export function createOwnerRouter(
         id: `tkt_${t.id}`,
         severity: 'medium',
         category: 'Támogatás',
-        title: `Új támogatási jegy (@${String(t.username)})`,
+        title: `${String(t.priority) === 'high' ? '⭐ Elsőbbségi' : 'Új'} támogatási jegy (@${String(t.username)})`,
         details: String(t.subject),
         createdAt: String(t.created_at),
       })),
