@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   Lock,
@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { apiFetch, getAuthToken, setAuthToken } from './api';
 import { AdminDashboard } from './components/AdminDashboard';
+import { ModeratorDashboard } from './components/ModeratorDashboard';
 import { AppMapView } from './components/AppMapView';
 import { AuroraBackdrop } from './components/AuroraBackdrop';
 import { AuthModal, type AuthMode } from './components/AuthModal';
@@ -25,6 +26,7 @@ import { CustomBlockRenderer } from './components/CustomBlockRenderer';
 import { CustomPageView } from './components/CustomPageView';
 import { DesignStudioView } from './components/DesignStudioView';
 import { EconomyAndRanksView } from './components/EconomyAndRanksView';
+import { LiveView } from './components/LiveView';
 import { ExplorePortalView, type PortalSubpage } from './components/ExplorePortalView';
 import { FriendFinderView } from './components/FriendFinderView';
 import { HoIcon } from './components/HoIcon';
@@ -58,6 +60,79 @@ import { StudioProvider, useStudio } from './context/StudioContext';
 import { useMessengerRealtime } from './hooks/useMessengerRealtime';
 import type { AdminPermissions, CommentItem, PlatformState, User, VideoItem } from './types';
 
+type AnnouncementPopupData = {
+  id: string;
+  title: string;
+  body: string;
+  kind: string;
+  imageUrl: string;
+  authorUsername: string;
+  createdAt: string;
+};
+
+let announcementAudioCtx: AudioContext | null = null;
+
+function getAnnouncementAudioContext(): AudioContext | null {
+  try {
+    const Ctx =
+      window.AudioContext ??
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return null;
+    if (!announcementAudioCtx || announcementAudioCtx.state === 'closed') {
+      announcementAudioCtx = new Ctx();
+    }
+    if (announcementAudioCtx.state === 'suspended') {
+      void announcementAudioCtx.resume();
+    }
+    return announcementAudioCtx;
+  } catch {
+    return null;
+  }
+}
+
+/** Az első felhasználói érintés feloldja a hanglejátszást (mobil böngészők ezt megkövetelik). */
+function unlockAnnouncementAudio() {
+  const ctx = getAnnouncementAudioContext();
+  if (!ctx) return;
+  try {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    gain.gain.value = 0.0001;
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.02);
+  } catch {
+    // csendben
+  }
+}
+
+/** Rövid, négzhangos csengő a közlemény megjelenésekor (külső hangfájl nélkül). */
+function playAnnouncementChime() {
+  const ctx = getAnnouncementAudioContext();
+  if (ctx) {
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const start = ctx.currentTime + i * 0.16;
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.42, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.6);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.65);
+    });
+  }
+  try {
+    navigator.vibrate?.([200, 100, 200, 100, 320]);
+  } catch {
+    // rezgés nélkül is működik
+  }
+}
+
 type NavDestination =
   | 'home'
   | 'search'
@@ -76,10 +151,12 @@ type NavDestination =
   | 'messages'
   | 'profile'
   | 'community'
+  | 'live'
   | 'economy'
   | 'portal'
   | 'wellbeing'
   | 'admin'
+  | 'moderator'
   | 'owner';
 
 type WorldTab = 'room' | 'snowworld' | 'pet' | 'snowflakes' | 'islands' | 'quests' | 'mystery';
@@ -176,7 +253,7 @@ function HoTikTokAppShell() {
     try {
       // Telepítés utáni első indításnál is a nyitóoldal jöjjön (sikeres telepítés visszajelzéssel),
       // ne az üres hírfolyam és a belépő.
-      return localStorage.getItem('hotiktok_welcome_done') !== '1';
+      return false; // Ne jelenjen meg az üdvözlő/telepítési oldal; az app azonnal nyíljon meg
     } catch {
       return true;
     }
@@ -198,7 +275,40 @@ function HoTikTokAppShell() {
   const [platformState, setPlatformState] = useState<PlatformState>(DEFAULT_PLATFORM_STATE);
   const [maintenanceBypass, setMaintenanceBypass] = useState(false);
   const [pendingStaffAccess, setPendingStaffAccess] = useState(false);
-  const [dismissedAnnouncementId, setDismissedAnnouncementId] = useState<string | null>(null);
+  const [dismissedAnnouncementId, setDismissedAnnouncementId] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem('hotiktok_dismissed_announcement');
+    } catch {
+      return null;
+    }
+  });
+  const seenAnnouncementRef = useRef<string | null>(null);
+  // Ha a tulaj töröl egy közleményt, a törlés miatt ne szóljon hang és ne ugorjon fel a régebbi közlemény.
+  const suppressAnnouncementRef = useRef(false);
+
+  const dismissAnnouncement = (id: string) => {
+    setDismissedAnnouncementId(id);
+    try {
+      localStorage.setItem('hotiktok_dismissed_announcement', id);
+    } catch {
+      // privát módban is működik
+    }
+  };
+
+  const deleteAnnouncement = async (id: string) => {
+    if (!window.confirm('Biztosan törlöd ezt a közleményt? Mindenkinél eltűnik.')) return;
+    try {
+      await apiFetch(`/api/admin/announcements/${id}`, { method: 'DELETE' });
+      suppressAnnouncementRef.current = true;
+      window.setTimeout(() => {
+        suppressAnnouncementRef.current = false;
+      }, 5000);
+      dismissAnnouncement(id);
+      await fetchPlatformState();
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'A közlemény törlése nem sikerült.');
+    }
+  };
   const [dismissedWelcomeBanner, setDismissedWelcomeBanner] = useState(false);
   const [snowLoginToast, setSnowLoginToast] = useState('');
   const [paymentBanner, setPaymentBanner] = useState<{ kind: 'success' | 'cancelled'; text: string } | null>(null);
@@ -217,6 +327,7 @@ function HoTikTokAppShell() {
   const [searchQuery, setSearchQuery] = useState('');
   const [viewingUsername, setViewingUsername] = useState<string | null>(null);
   const [dmPartner, setDmPartner] = useState<{ id: string; username: string; avatarUrl: string } | null>(null);
+  const [groupTarget, setGroupTarget] = useState<string | null>(null);
   const [replyContext, setReplyContext] = useState<{ comment: CommentItem; video: VideoItem } | null>(null);
   const [chainContext, setChainContext] = useState<{ parentVideo: VideoItem } | null>(null);
   const [worldTab, setWorldTab] = useState<WorldTab>('room');
@@ -311,9 +422,19 @@ function HoTikTokAppShell() {
   const realtime = useMessengerRealtime({
     token: authTokenState,
     currentUserId: currentUser?.id ?? null,
+    hdCalls:
+      Boolean(currentUser?.isPremium) && currentUser?.premiumPlan === 'plan_hoalkoto_pro' && authTokenState !== null,
     onSocketEvent: useCallback(
       (event: string) => {
         if (event === 'platform:updated') {
+          void fetchPlatformState();
+        } else if (event === 'announcement:deleted') {
+          suppressAnnouncementRef.current = true;
+          window.setTimeout(() => {
+            suppressAnnouncementRef.current = false;
+          }, 5000);
+          void fetchPlatformState();
+        } else if (event === 'announcement:new') {
           void fetchPlatformState();
         } else if (event === 'dm:new' || event === 'notification:new') {
           void refreshMe();
@@ -431,6 +552,34 @@ function HoTikTokAppShell() {
     fetchFeed(feedMode, selectedCategory);
   }, [feedMode, selectedCategory, currentUser?.id]);
 
+  // Munkamenet visszaállítása a tárolt tokenből (frissítés / app újranyitás után is megmarad a rang és a jelvény).
+  useEffect(() => {
+    if (!authTokenState || currentUser) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const me = await apiFetch<{
+          user: User;
+          permissions?: AdminPermissions | null;
+          unreadNotifications: number;
+          unreadMessages: number;
+        }>('/api/auth/me');
+        if (cancelled) return;
+        setCurrentUser(me.user);
+        setPermissions(me.permissions ?? null);
+        setUnreadNotifications(me.unreadNotifications);
+        setUnreadMessages(me.unreadMessages);
+      } catch {
+        if (cancelled) return;
+        setAuthToken(null);
+        setAuthTokenState(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [authTokenState, currentUser]);
+
   useEffect(() => {
     if (!currentUser) {
       setUnreadNotifications(0);
@@ -443,6 +592,48 @@ function HoTikTokAppShell() {
     const timer = setInterval(refreshMe, 8000);
     return () => clearInterval(timer);
   }, [currentUser?.id]);
+
+  // Hanglejátszás feloldása az első felhasználói érintésre (mobil böngészők követelménye).
+  useEffect(() => {
+    const unlock = () => unlockAnnouncementAudio();
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('touchstart', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('touchstart', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
+
+  // Új közlemény megjelenítése nagy felugróban (online értesítés és visszatéréskor is).
+  useEffect(() => {
+    const a = platformState.latestAnnouncement;
+    if (!a?.id) return;
+    if (seenAnnouncementRef.current === null) {
+      seenAnnouncementRef.current = a.id;
+      suppressAnnouncementRef.current = false;
+      return;
+    }
+    if (seenAnnouncementRef.current === a.id) return;
+    seenAnnouncementRef.current = a.id;
+    if (suppressAnnouncementRef.current) {
+      // Törlés utáni frissítés: csendben továbblépünk, nem jelenítjük meg és nem szólal meg.
+      suppressAnnouncementRef.current = false;
+      dismissAnnouncement(a.id);
+      return;
+    }
+    playAnnouncementChime();
+  }, [platformState.latestAnnouncement?.id]);
+
+  // Visszatéréskor (pl. telefon háttérből) frissítjük a platform állapotát.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void fetchPlatformState();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [fetchPlatformState]);
 
   const handleAuthSuccess = (user: User, token?: string) => {
     if (token) setAuthToken(token);
@@ -489,6 +680,7 @@ function HoTikTokAppShell() {
       'app_map',
       'privacy',
       'admin',
+      'moderator',
       'owner',
     ];
     if (authRequired.includes(dest) && !currentUser) {
@@ -749,8 +941,12 @@ function HoTikTokAppShell() {
   }
 
   const totalUnread = unreadNotifications + unreadMessages;
+  const canDeleteAnnouncement =
+    currentUser?.role === 'owner' || Boolean(permissions?.can_send_global_announcements);
   const activeAnnouncement =
-    platformState.latestAnnouncement && platformState.latestAnnouncement.id !== dismissedAnnouncementId
+    platformState.latestAnnouncement &&
+    platformState.latestAnnouncement.id !== dismissedAnnouncementId &&
+    !suppressAnnouncementRef.current
       ? platformState.latestAnnouncement
       : null;
 
@@ -763,6 +959,73 @@ function HoTikTokAppShell() {
         snowstorm={platformState.snowstormActive}
         season={effectiveSeason}
       />
+
+      {/* Havas közlemény – középen, ott ahol épp van a felhasználó, bezárható */}
+      {activeAnnouncement && (
+        <div className="fixed inset-0 z-[400] flex items-center justify-center bg-slate-900/55 p-3 backdrop-blur-sm sm:p-6">
+          <div className="relative max-h-[92dvh] w-full max-w-4xl overflow-y-auto rounded-[2rem] border-2 border-white bg-gradient-to-b from-white via-sky-50 to-sky-100 p-5 text-left shadow-[0_30px_120px_-20px_rgba(14,116,180,0.85)] sm:p-10">
+            <span className="pointer-events-none absolute -left-16 -top-20 h-56 w-56 rounded-full bg-white/90 blur-2xl" />
+            <span className="pointer-events-none absolute -bottom-16 right-0 h-48 w-48 rounded-full bg-sky-200/70 blur-2xl" />
+            <span className="pointer-events-none absolute right-5 top-4 text-2xl opacity-80 animate-pulse">❄️</span>
+            <span className="pointer-events-none absolute right-16 top-12 text-base opacity-60 animate-pulse">❄️</span>
+            <span className="pointer-events-none absolute bottom-6 left-8 text-lg opacity-50 animate-pulse">❄️</span>
+            <div className="relative">
+              <div className="flex items-center gap-3">
+                <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl border border-sky-200 bg-white text-3xl shadow-sm">
+                  ❄️
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-sky-700 sm:text-xs">
+                    Havas közlemény
+                  </p>
+                  <p className="mt-0.5 truncate text-xs font-medium text-slate-500">
+                    {activeAnnouncement.authorUsername ? `@${activeAnnouncement.authorUsername}` : ''}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => dismissAnnouncement(activeAnnouncement.id)}
+                  aria-label="Közlemény bezárása"
+                  className="ml-auto shrink-0 rounded-xl border border-sky-200 bg-white/90 p-2 text-sky-700 shadow-sm transition-colors hover:bg-white hover:text-slate-900"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+              <h2 className="mt-4 font-display text-3xl font-extrabold leading-[1.1] text-slate-900 sm:text-5xl">
+                {activeAnnouncement.title}
+              </h2>
+              {activeAnnouncement.imageUrl && (
+                <img
+                  src={activeAnnouncement.imageUrl}
+                  alt=""
+                  className="mt-4 max-h-72 w-full rounded-2xl border border-white object-cover shadow-sm sm:max-h-96"
+                />
+              )}
+              <p className="mt-4 whitespace-pre-wrap text-lg leading-relaxed text-slate-700 sm:text-2xl sm:leading-relaxed">
+                {activeAnnouncement.body}
+              </p>
+              <div className="mt-6 flex flex-wrap items-center justify-end gap-2 border-t border-sky-200 pt-4">
+                {canDeleteAnnouncement && (
+                  <button
+                    type="button"
+                    onClick={() => void deleteAnnouncement(activeAnnouncement.id)}
+                    className="h-12 rounded-xl border border-rose-300 bg-white px-6 text-base font-bold text-rose-600 shadow-sm transition-colors hover:bg-rose-50 sm:h-14 sm:px-8"
+                  >
+                    Közlemény törlése
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => dismissAnnouncement(activeAnnouncement.id)}
+                  className="h-12 rounded-xl bg-sky-600 px-8 text-base font-bold text-white shadow-lg shadow-sky-600/30 hover:bg-sky-500 sm:h-14 sm:px-10 sm:text-lg"
+                >
+                  Bezárás
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Bejövő hívás – nagy sáv a képernyő tetején, bármelyik nézetben */}
       {realtime.callPhase === 'incoming' && realtime.callInfo && (
@@ -869,24 +1132,6 @@ function HoTikTokAppShell() {
               className="shrink-0 rounded-lg border border-amber-400/40 px-2.5 py-1 text-[11px] font-semibold hover:bg-amber-400/20"
             >
               Karbantartó képernyő
-            </button>
-          </div>
-        )}
-
-        {activeAnnouncement && nav !== 'home' && (
-          <div className="shrink-0 bg-sky-500/15 border-b border-sky-400/30 px-4 py-2 text-xs text-sky-900 dark:text-sky-100 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 min-w-0">
-              <Megaphone className="h-4 w-4 text-sky-500 dark:text-sky-300 shrink-0" />
-              <span className="font-semibold text-slate-900 dark:text-white shrink-0">{activeAnnouncement.title}:</span>
-              <span className="truncate">{activeAnnouncement.body}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setDismissedAnnouncementId(activeAnnouncement.id)}
-              aria-label="Közlemény elrejtése"
-              className="text-sky-600 dark:text-sky-300 hover:text-slate-900 dark:hover:text-white shrink-0"
-            >
-              <X className="h-4 w-4" />
             </button>
           </div>
         )}
@@ -1143,6 +1388,15 @@ function HoTikTokAppShell() {
             />
           )}
 
+          {nav === 'live' && (
+            <LiveView
+              currentUser={currentUser}
+              onRequireAuth={() => setAuthModalMode('login')}
+              onOpenEconomy={() => setNav('economy')}
+              onBalanceUpdated={refreshMe}
+            />
+          )}
+
           {nav === 'economy' && (
             <EconomyAndRanksView
               currentUser={currentUser}
@@ -1205,6 +1459,8 @@ function HoTikTokAppShell() {
               currentUser={currentUser}
               lockMessages={platformState.lockMessages}
               initialPartner={dmPartner}
+              initialGroupId={groupTarget}
+              onClearInitialGroup={() => setGroupTarget(null)}
               realtime={realtime}
               platformState={platformState}
               onClearInitialPartner={() => setDmPartner(null)}
@@ -1235,6 +1491,16 @@ function HoTikTokAppShell() {
                 setNav('profile');
               }}
               onOpenVideoById={handleOpenVideoById}
+              onOpenMessages={(partner) => {
+                setDmPartner(partner);
+                setGroupTarget(null);
+                setNav('messages');
+              }}
+              onOpenGroup={(groupId) => {
+                setDmPartner(null);
+                setGroupTarget(groupId);
+                setNav('messages');
+              }}
               onUnreadUpdated={refreshMe}
             />
           )}
@@ -1290,13 +1556,15 @@ function HoTikTokAppShell() {
             />
           )}
 
-          {nav === 'admin' && currentUser && (
+          {nav === 'admin' && currentUser && ['owner', 'head_admin', 'admin', 'moderator', 'helper_moderator'].includes(currentUser.role) && (
             <AdminDashboard
               currentUser={currentUser}
               onUserRoleUpdated={refreshMe}
               onSystemUpdated={fetchPlatformState}
             />
           )}
+
+          {nav === 'moderator' && currentUser && isStaff && <ModeratorDashboard currentUser={currentUser} />}
         </div>
 
         {/* Mobil telepítő sáv (kezdőképernyőre való hozzáadás) */}
@@ -1411,6 +1679,8 @@ function HoTikTokAppShell() {
         onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
         onOpenAuth={() => setAuthModalMode('login')}
         onLogout={handleLogout}
+        isStaff={isStaff}
+        permissions={permissions}
       />
 
       {authModalMode && (
