@@ -160,6 +160,26 @@
 </head>
 <body>
   <script>
+    // Ha az oldal címe nem a letöltő oldal címe, akkor SW elfogta - töröljük
+    (function() {
+      if (document.title.indexOf('Letöltés') === -1) {
+        var go = function() { window.location.reload(); };
+        if ('serviceWorker' in navigator) {
+          navigator.serviceWorker.getRegistrations().then(function(regs) {
+            return Promise.all(regs.map(function(r) { return r.unregister(); }));
+          }).then(function() {
+            if ('caches' in window) {
+              return caches.keys().then(function(keys) {
+                return Promise.all(keys.map(function(k) { return caches.delete(k); }));
+              });
+            }
+          }).then(go);
+        } else {
+          go();
+        }
+        return;
+      }
+    })();
     // Verzió-ellenőrzés: ha régi verzió, cache törlése és újratöltés
     (function() {
       var V = '2026-12-06-v4';
