@@ -194,6 +194,8 @@ export function OwnerApp() {
   const [decorationSchedule, setDecorationSchedule] = useState<any>({});
   const [decorationBusy, setDecorationBusy] = useState(false);
   const [decorationMsg, setDecorationMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const [decorationImages, setDecorationImages] = useState<{ id: string; title: string; url: string }[]>([]);
+  const [decorationUploadBusy, setDecorationUploadBusy] = useState(false);
   const [contestsLoading, setContestsLoading] = useState(false);
   const defaultContestStart = () => {
     const d = new Date();
@@ -483,6 +485,53 @@ export function OwnerApp() {
     }
   }, []);
 
+  const loadDecorationImages = useCallback(async () => {
+    try {
+      const res = await apiFetch<{ images: { id: string; title: string; url: string }[] }>('/api/owner/decoration/images');
+      setDecorationImages(res.images ?? []);
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Képek betöltése sikertelen.');
+    }
+  }, []);
+
+  const uploadDecorationImage = useCallback(async (file: File) => {
+    setDecorationUploadBusy(true);
+    try {
+      const formData = new FormData();
+      formData.append('image', file);
+      const token = localStorage.getItem('auth_token') ?? '';
+      const res = await fetch('/api/owner/decoration/images/upload', {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: formData,
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ error: 'Feltöltés sikertelen.' }));
+        throw new Error(err.error ?? 'Feltöltés sikertelen.');
+      }
+      const data = await res.json();
+      notify('ok', 'Kép feltöltve.');
+      await loadDecorationImages();
+      return data.fileUrl as string;
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Feltöltés sikertelen.');
+      return null;
+    } finally {
+      setDecorationUploadBusy(false);
+    }
+  }, [loadDecorationImages]);
+
+  const deleteDecorationImage = useCallback(async (id: string) => {
+    if (!window.confirm('Biztosan törlöd ezt a képet?')) return;
+    try {
+      await apiFetch(`/api/owner/decoration/images/${id}`, { method: 'DELETE' });
+      notify('ok', 'Kép törölve.');
+      await loadDecorationImages();
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Törlés sikertelen.');
+    }
+  }, [loadDecorationImages]);
+
   const saveDecoration = useCallback(async () => {
     setDecorationBusy(true);
     setDecorationMsg(null);
@@ -507,8 +556,8 @@ export function OwnerApp() {
     if (section === 'users') void loadUsers();
     if (section === 'videos') void loadVideos();
     if (section === 'stats') void loadAnalytics();
-    if (section === 'decoration') void loadDecoration();
-  }, [section, loadOwnerCode, loadCoinEarning, loadContests, loadAppCustomization, loadUsers, loadVideos, loadAnalytics, loadDecoration]);
+    if (section === 'decoration') { void loadDecoration(); void loadDecorationImages(); }
+  }, [section, loadOwnerCode, loadCoinEarning, loadContests, loadAppCustomization, loadUsers, loadVideos, loadAnalytics, loadDecoration, loadDecorationImages]);
 
   const searchCoinUsers = useCallback(async () => {
     const q = coinSearch.trim();
@@ -2817,26 +2866,71 @@ export function OwnerApp() {
                 <div className="rounded-2xl border border-sky-200 bg-white p-5">
                   <h2 className="font-display text-lg font-bold">🎨 Egyedi dekoráció és arculat</h2>
                   <p className="mt-1 text-sm text-slate-500">Saját háttérkép, logó, színek, betűtípusok és egyéb elemek beállítása.</p>
+                  <div className="mb-4 rounded-xl border border-sky-200 bg-sky-50 p-4">
+                    <h3 className="text-sm font-bold text-sky-800">📸 Képgaléria – feltöltött képek</h3>
+                    <p className="mt-1 text-xs text-sky-600">Tölts fel képeket, majd válaszd ki őket az alábbi mezőkhöz.</p>
+                    <div className="mt-3 flex items-center gap-2">
+                      <label className="flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-sky-500 px-4 text-sm font-bold text-white hover:bg-sky-600">
+                        {decorationUploadBusy ? 'Feltöltés...' : '📤 Kép feltöltése'}
+                        <input type="file" accept="image/*" className="hidden" disabled={decorationUploadBusy} onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (file) await uploadDecorationImage(file);
+                          e.target.value = '';
+                        }} />
+                      </label>
+                      <button type="button" onClick={() => void loadDecorationImages()} className="h-10 rounded-xl border border-sky-300 px-4 text-sm font-semibold text-sky-700">🔄 Frissítés</button>
+                    </div>
+                    {decorationImages.length > 0 && (
+                      <div className="mt-3 grid grid-cols-4 gap-2 sm:grid-cols-6">
+                        {decorationImages.map((img) => (
+                          <div key={img.id} className="group relative overflow-hidden rounded-lg border border-sky-200">
+                            <img src={img.url} alt={img.title} className="h-16 w-full object-cover" />
+                            <button type="button" onClick={() => void deleteDecorationImage(img.id)} className="absolute right-0 top-0 hidden rounded-bl-lg bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold text-white group-hover:block">✕</button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                   <div className="mt-4 grid gap-3 sm:grid-cols-2">
                     <label className="block text-sm font-semibold text-slate-700">
-                      Háttérkép URL
-                      <input value={decorationConfig.custom?.backgroundImage ?? ''} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, custom: { ...p.custom, backgroundImage: e.target.value } }))} placeholder="https://... vagy /uploads/bg.png" className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 px-3" />
+                      Háttérkép
+                      <select value={decorationConfig.custom?.backgroundImage ?? ''} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, custom: { ...p.custom, backgroundImage: e.target.value } }))} className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 px-3 text-sm">
+                        <option value="">-- Nincs / URL beírása --</option>
+                        {decorationImages.map((img) => <option key={img.id} value={img.url}>{img.title}</option>)}
+                      </select>
+                      <input value={decorationConfig.custom?.backgroundImage ?? ''} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, custom: { ...p.custom, backgroundImage: e.target.value } }))} placeholder="vagy írj be URL-t" className="mt-1 h-9 w-full rounded-lg border border-slate-200 px-3 text-xs" />
                     </label>
                     <label className="block text-sm font-semibold text-slate-700">
-                      Logó URL
-                      <input value={decorationConfig.custom?.logoUrl ?? ''} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, custom: { ...p.custom, logoUrl: e.target.value } }))} placeholder="https://... vagy /uploads/logo.png" className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 px-3" />
+                      Logó
+                      <select value={decorationConfig.custom?.logoUrl ?? ''} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, custom: { ...p.custom, logoUrl: e.target.value } }))} className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 px-3 text-sm">
+                        <option value="">-- Nincs / URL beírása --</option>
+                        {decorationImages.map((img) => <option key={img.id} value={img.url}>{img.title}</option>)}
+                      </select>
+                      <input value={decorationConfig.custom?.logoUrl ?? ''} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, custom: { ...p.custom, logoUrl: e.target.value } }))} placeholder="vagy írj be URL-t" className="mt-1 h-9 w-full rounded-lg border border-slate-200 px-3 text-xs" />
                     </label>
                     <label className="block text-sm font-semibold text-slate-700">
-                      Fejléc/Banner URL
-                      <input value={decorationConfig.custom?.headerBannerUrl ?? ''} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, custom: { ...p.custom, headerBannerUrl: e.target.value } }))} placeholder="https://... vagy /uploads/banner.png" className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 px-3" />
+                      Fejléc/Banner
+                      <select value={decorationConfig.custom?.headerBannerUrl ?? ''} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, custom: { ...p.custom, headerBannerUrl: e.target.value } }))} className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 px-3 text-sm">
+                        <option value="">-- Nincs / URL beírása --</option>
+                        {decorationImages.map((img) => <option key={img.id} value={img.url}>{img.title}</option>)}
+                      </select>
+                      <input value={decorationConfig.custom?.headerBannerUrl ?? ''} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, custom: { ...p.custom, headerBannerUrl: e.target.value } }))} placeholder="vagy írj be URL-t" className="mt-1 h-9 w-full rounded-lg border border-slate-200 px-3 text-xs" />
                     </label>
                     <label className="block text-sm font-semibold text-slate-700">
-                      Favicon URL
-                      <input value={decorationConfig.custom?.faviconUrl ?? ''} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, custom: { ...p.custom, faviconUrl: e.target.value } }))} placeholder="https://.../favicon.ico" className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 px-3" />
+                      Favicon
+                      <select value={decorationConfig.custom?.faviconUrl ?? ''} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, custom: { ...p.custom, faviconUrl: e.target.value } }))} className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 px-3 text-sm">
+                        <option value="">-- Nincs / URL beírása --</option>
+                        {decorationImages.map((img) => <option key={img.id} value={img.url}>{img.title}</option>)}
+                      </select>
+                      <input value={decorationConfig.custom?.faviconUrl ?? ''} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, custom: { ...p.custom, faviconUrl: e.target.value } }))} placeholder="vagy írj be URL-t" className="mt-1 h-9 w-full rounded-lg border border-slate-200 px-3 text-xs" />
                     </label>
                     <label className="block text-sm font-semibold text-slate-700">
-                      Betöltési képernyő logó URL
-                      <input value={decorationConfig.custom?.loadingLogoUrl ?? ''} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, custom: { ...p.custom, loadingLogoUrl: e.target.value } }))} placeholder="https://... vagy /uploads/loading.png" className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 px-3" />
+                      Betöltési képernyő logó
+                      <select value={decorationConfig.custom?.loadingLogoUrl ?? ''} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, custom: { ...p.custom, loadingLogoUrl: e.target.value } }))} className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 px-3 text-sm">
+                        <option value="">-- Nincs / URL beírása --</option>
+                        {decorationImages.map((img) => <option key={img.id} value={img.url}>{img.title}</option>)}
+                      </select>
+                      <input value={decorationConfig.custom?.loadingLogoUrl ?? ''} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, custom: { ...p.custom, loadingLogoUrl: e.target.value } }))} placeholder="vagy írj be URL-t" className="mt-1 h-9 w-full rounded-lg border border-slate-200 px-3 text-xs" />
                     </label>
                     <label className="block text-sm font-semibold text-slate-700">
                       Elsődleges szín
@@ -2969,7 +3063,11 @@ export function OwnerApp() {
                           <h3 className="text-sm font-bold text-slate-700">{w.label}</h3>
                           <div className="mt-2 grid gap-2 sm:grid-cols-2">
                             <input value={msg.title} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, welcomeMessages: { ...p.welcomeMessages, [w.key]: { ...msg, title: e.target.value } } }))} placeholder="Cím" className="h-10 rounded-lg border border-slate-300 px-3 text-sm" />
-                            <input value={msg.imageUrl} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, welcomeMessages: { ...p.welcomeMessages, [w.key]: { ...msg, imageUrl: e.target.value } } }))} placeholder="Kép URL" className="h-10 rounded-lg border border-slate-300 px-3 text-sm" />
+                            <select value={msg.imageUrl} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, welcomeMessages: { ...p.welcomeMessages, [w.key]: { ...msg, imageUrl: e.target.value } } }))} className="h-10 rounded-lg border border-slate-300 px-3 text-sm">
+                              <option value="">-- Nincs kép / URL beírása --</option>
+                              {decorationImages.map((img) => <option key={img.id} value={img.url}>{img.title}</option>)}
+                            </select>
+                            <input value={msg.imageUrl} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, welcomeMessages: { ...p.welcomeMessages, [w.key]: { ...msg, imageUrl: e.target.value } } }))} placeholder="vagy írj be URL-t" className="h-9 rounded-lg border border-slate-200 px-3 text-xs" />
                             <textarea value={msg.text} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, welcomeMessages: { ...p.welcomeMessages, [w.key]: { ...msg, text: e.target.value } } }))} placeholder="Szöveg" rows={2} className="rounded-lg border border-slate-300 px-3 py-2 text-sm sm:col-span-2" />
                             <input value={msg.buttonText} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, welcomeMessages: { ...p.welcomeMessages, [w.key]: { ...msg, buttonText: e.target.value } } }))} placeholder="Gomb szöveg" className="h-10 rounded-lg border border-slate-300 px-3 text-sm" />
                             <input value={msg.buttonUrl} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, welcomeMessages: { ...p.welcomeMessages, [w.key]: { ...msg, buttonUrl: e.target.value } } }))} placeholder="Gomb URL" className="h-10 rounded-lg border border-slate-300 px-3 text-sm" />
@@ -2994,16 +3092,28 @@ export function OwnerApp() {
                       <input value={decorationConfig.branding?.subtitle ?? 'Téli közösségi videómegosztó'} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, branding: { ...p.branding, subtitle: e.target.value } }))} className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 px-3" />
                     </label>
                     <label className="block text-sm font-semibold text-slate-700">
-                      Logó URL
-                      <input value={decorationConfig.branding?.logoUrl ?? ''} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, branding: { ...p.branding, logoUrl: e.target.value } }))} placeholder="https://... vagy /uploads/logo.png" className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 px-3" />
+                      Logó
+                      <select value={decorationConfig.branding?.logoUrl ?? ''} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, branding: { ...p.branding, logoUrl: e.target.value } }))} className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 px-3 text-sm">
+                        <option value="">-- Nincs / URL beírása --</option>
+                        {decorationImages.map((img) => <option key={img.id} value={img.url}>{img.title}</option>)}
+                      </select>
+                      <input value={decorationConfig.branding?.logoUrl ?? ''} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, branding: { ...p.branding, logoUrl: e.target.value } }))} placeholder="vagy írj be URL-t" className="mt-1 h-9 w-full rounded-lg border border-slate-200 px-3 text-xs" />
                     </label>
                     <label className="block text-sm font-semibold text-slate-700">
-                      Favicon URL
-                      <input value={decorationConfig.branding?.faviconUrl ?? ''} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, branding: { ...p.branding, faviconUrl: e.target.value } }))} placeholder="https://.../favicon.ico" className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 px-3" />
+                      Favicon
+                      <select value={decorationConfig.branding?.faviconUrl ?? ''} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, branding: { ...p.branding, faviconUrl: e.target.value } }))} className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 px-3 text-sm">
+                        <option value="">-- Nincs / URL beírása --</option>
+                        {decorationImages.map((img) => <option key={img.id} value={img.url}>{img.title}</option>)}
+                      </select>
+                      <input value={decorationConfig.branding?.faviconUrl ?? ''} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, branding: { ...p.branding, faviconUrl: e.target.value } }))} placeholder="vagy írj be URL-t" className="mt-1 h-9 w-full rounded-lg border border-slate-200 px-3 text-xs" />
                     </label>
                     <label className="block text-sm font-semibold text-slate-700 sm:col-span-2">
-                      Betöltési képernyő logó URL
-                      <input value={decorationConfig.branding?.loadingLogoUrl ?? ''} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, branding: { ...p.branding, loadingLogoUrl: e.target.value } }))} placeholder="https://... vagy /uploads/loading.png" className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 px-3" />
+                      Betöltési képernyő logó
+                      <select value={decorationConfig.branding?.loadingLogoUrl ?? ''} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, branding: { ...p.branding, loadingLogoUrl: e.target.value } }))} className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 px-3 text-sm">
+                        <option value="">-- Nincs / URL beírása --</option>
+                        {decorationImages.map((img) => <option key={img.id} value={img.url}>{img.title}</option>)}
+                      </select>
+                      <input value={decorationConfig.branding?.loadingLogoUrl ?? ''} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, branding: { ...p.branding, loadingLogoUrl: e.target.value } }))} placeholder="vagy írj be URL-t" className="mt-1 h-9 w-full rounded-lg border border-slate-200 px-3 text-xs" />
                     </label>
                   </div>
                 </div>

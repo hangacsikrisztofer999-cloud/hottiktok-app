@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import multer from 'multer';
 import { Router } from 'express';
 import type { Response } from 'express';
 import {
@@ -40,6 +41,15 @@ import {
 } from '../security.ts';
 import type { AuthedRequest, PermissionKey } from '../security.ts';
 import { broadcastAll, getRealtimeStats } from '../ws.ts';
+import { uploadFile } from '../storage.ts';
+
+const ALLOWED_STUDIO_MIME = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+  'image/svg+xml',
+]);
 
 export function createOwnerRouter(
   createNotification: (userId: string, actorId: string, type: string, entityId: string | null, message: string) => void
@@ -1397,6 +1407,52 @@ export function createOwnerRouter(
     setSetting('decoration_schedule', '{}');
     logAdminAction(actor, 'DECORATION_RESET', 'decoration', 'global', 'Arculat alapértelmezettre visszaállítva');
     broadcastAll('platform:updated', { ts: Date.now() });
+    res.json({ ok: true });
+  });
+
+  // ==================== DEKORÁCIÓ KÉP KEZELÉS ====================
+  const decorationUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 10 * 1024 * 1024 },
+    fileFilter: (_req, file, cb) => {
+      if (ALLOWED_STUDIO_MIME.has(file.mimetype)) cb(null, true);
+      else cb(new Error('Csak PNG, JPG, WEBP, GIF vagy SVG fájl tölthető fel.'));
+    },
+  });
+
+  router.post('/owner/decoration/images/upload', requireOwner, decorationUpload.single('image'), async (req: AuthedRequest, res: Response) => {
+    const actor = req.authUser!;
+    if (!req.file) {
+      res.status(400).json({ error: 'Válassz ki egy képet.' });
+      return;
+    }
+    const fileUrl = await uploadFile(req.file.buffer, 'studio', req.file.originalname, req.file.mimetype);
+    const mediaId = crypto.randomUUID();
+    const now = new Date().toISOString();
+    db.prepare(
+      'INSERT INTO studio_media (id, title, category, file_url, mime_type, size_bytes, uploaded_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    ).run(mediaId, req.file.originalname.slice(0, 80), 'decoration', fileUrl, req.file.mimetype, req.file.size, actor.id, now);
+    logAdminAction(actor, 'DECORATION_IMAGE_UPLOADED', 'decoration_image', mediaId, req.file.originalname);
+    res.status(201).json({ fileUrl, mediaId, originalName: req.file.originalname });
+  });
+
+  router.get('/owner/decoration/images', requireOwner, (_req: AuthedRequest, res: Response) => {
+    const rows = db.prepare(
+      "SELECT id, title, file_url, mime_type, size_bytes, created_at FROM studio_media WHERE category = 'decoration' ORDER BY created_at DESC"
+    ).all() as { id: string; title: string; file_url: string; mime_type: string; size_bytes: number; created_at: string }[];
+    res.json({ images: rows.map((r) => ({
+      id: r.id, title: r.title, url: r.file_url, mimeType: r.mime_type,
+      sizeBytes: r.size_bytes, createdAt: r.created_at,
+    })) });
+  });
+
+  router.delete('/owner/decoration/images/:id', requireOwner, (req: AuthedRequest, res: Response) => {
+    const actor = req.authUser!;
+    const id = String(req.params.id);
+    const row = db.prepare("SELECT file_url FROM studio_media WHERE id = ? AND category = 'decoration'").get(id) as { file_url: string } | undefined;
+    if (!row) { res.status(404).json({ error: 'A kép nem található.' }); return; }
+    db.prepare("DELETE FROM studio_media WHERE id = ? AND category = 'decoration'").run(id);
+    logAdminAction(actor, 'DECORATION_IMAGE_DELETED', 'decoration_image', id, 'Kép törölve');
     res.json({ ok: true });
   });
 
