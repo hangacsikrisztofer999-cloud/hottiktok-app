@@ -41,7 +41,7 @@ import {
   UserX,
   Video,
 } from 'lucide-react';
-import { apiFetch, setAuthToken } from '../api';
+import { apiFetch, getAuthToken, setAuthToken } from '../api';
 import { buildThemeCss } from '../theme/siteTheme';
 import type { SiteAuthPanelConfig, SiteConfig, SiteNavConfigItem, SiteThemeConfig } from '../types';
 
@@ -676,8 +676,21 @@ export function OwnerApp() {
     }
   };
 
-  // Munkamenet visszaállítása (a token csak a böngésző memóriájában él)
+  // Munkamenet visszaállítása (a token a localStorage-ban is tárolódik)
   useEffect(() => {
+    const stored = getAuthToken();
+    if (stored) {
+      setTokenState(stored);
+      // Ellenőrizzük, hogy a token még érvényes-e
+      apiFetch('/api/auth/me', { headers: { Authorization: `Bearer ${stored}` } })
+        .then(() => {
+          // token érvényes, marad
+        })
+        .catch(() => {
+          setAuthToken(null);
+          setTokenState(null);
+        });
+    }
     setBooting(false);
   }, []);
 

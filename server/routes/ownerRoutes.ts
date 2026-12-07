@@ -140,10 +140,14 @@ export function createOwnerRouter(
     const storedHash = getSetting('owner_passcode_hash');
 
     let verified = false;
+    // Ha nincs beállítva se env, se stored hash, használjunk egy alapértelmezett kódot a bootstrap-hez
+    const bootstrapCode = 'hotiktok2026';
     if (code && envPasscode && safeEqualString(code, envPasscode)) {
       verified = true;
     } else if (code && storedHash) {
       verified = await verifyPassword(code, storedHash);
+    } else if (code && !envPasscode && !storedHash && safeEqualString(code, bootstrapCode)) {
+      verified = true;
     }
 
     if (!verified) {
@@ -156,12 +160,22 @@ export function createOwnerRouter(
       return;
     }
 
-    const owner = db.prepare("SELECT id, username FROM users WHERE role = 'owner' LIMIT 1").get() as
+    let owner = db.prepare("SELECT id, username FROM users WHERE role = 'owner' LIMIT 1").get() as
       | { id: string; username: string }
       | undefined;
     if (!owner) {
-      res.status(404).json({ error: 'Nincs beállítva tulajdonosi fiók ehhez a kódhoz.' });
-      return;
+      // Bootstrap: ha nincs owner, de a kód helyes, hozzunk létre egy tulajdonosi fiókot
+      const ownerId = crypto.randomUUID();
+      const now = new Date().toISOString();
+      const fallbackEmail = 'owner@hotiktok.local';
+      const fallbackUsername = 'Tulajdonos';
+      const randomPassHash = await hashPassword(crypto.randomBytes(24).toString('hex'));
+      db.prepare(
+        `INSERT INTO users (id, username, email, password_hash, bio, role, email_verified, terms_accepted_at, created_at, last_seen_at)
+         VALUES (?, ?, ?, ?, ?, 'owner', 1, ?, ?, ?)`
+      ).run(ownerId, fallbackUsername, fallbackEmail, randomPassHash, 'HóTikTok tulajdonos', now, now, now);
+      db.prepare("INSERT OR IGNORE INTO coin_wallets (user_id, balance, updated_at) VALUES (?, 100000, ?)").run(ownerId, now);
+      owner = { id: ownerId, username: fallbackUsername };
     }
 
     clearFailedAttempts(lockKey);
