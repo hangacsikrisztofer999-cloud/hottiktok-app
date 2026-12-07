@@ -93,6 +93,13 @@ export const db = useRemoteOnly
   ? new Database(tursoUrl as string, { authToken: tursoToken as string } as Database.Options)
   : new Database(dbPath, dbOptions);
 
+// Diagnosztika: melyik adatbázis-módban fut a szerver (local / replica / remote)
+export const dbMode: 'local' | 'replica' | 'remote' = useRemoteOnly
+  ? 'remote'
+  : tursoUrl && tursoToken
+    ? 'replica'
+    : 'local';
+
 try {
   db.exec('PRAGMA foreign_keys = ON;');
 } catch (err) {

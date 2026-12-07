@@ -34,10 +34,25 @@ export async function apiFetch<T = unknown>(url: string, options: RequestInit = 
     headers.set('Content-Type', 'application/json');
   }
 
-  const res = await fetch(url, {
-    ...options,
-    headers,
-  });
+  // Ne maradjon örökre "betöltés" állapotban a felület, ha a szerver nem válaszol.
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 30_000);
+
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      ...options,
+      headers,
+      signal: options.signal ?? controller.signal,
+    });
+  } catch (err) {
+    if (controller.signal.aborted) {
+      throw new Error('A szerver nem válaszolt időben. Próbáld újra néhány másodperc múlva.');
+    }
+    throw err instanceof Error ? err : new Error('Hálózati hiba történt. Próbáld újra.');
+  } finally {
+    clearTimeout(timeoutId);
+  }
 
   const contentType = res.headers.get('content-type') ?? '';
   const data = contentType.includes('application/json') ? await res.json() : await res.text();

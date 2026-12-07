@@ -14,6 +14,7 @@ import {
   communityMediaDir,
   coversDir,
   db,
+  dbMode,
   getRankForPoints,
   getSetting,
   getUserDisplayedBadges,
@@ -394,7 +395,13 @@ async function startServer() {
   app.get('/api/health', (_req: Request, res: Response) => {
     try {
       db.prepare('SELECT 1').get();
-      res.json({ ok: true, app: 'HóTikTok', uptimeSeconds: Math.round(process.uptime()), now: new Date().toISOString() });
+      res.json({
+        ok: true,
+        app: 'HóTikTok',
+        dbMode,
+        uptimeSeconds: Math.round(process.uptime()),
+        now: new Date().toISOString(),
+      });
     } catch (err) {
       res.status(503).json({ ok: false, error: err instanceof Error ? err.message : 'Adatbázis hiba' });
     }
