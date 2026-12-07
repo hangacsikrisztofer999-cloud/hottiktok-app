@@ -1341,6 +1341,65 @@ export function createOwnerRouter(
     res.json({ ok: true });
   });
 
+  // ==================== ARculat és DEKORÁCIÓ KÖZPONT ====================
+  const DECORATION_THEMES = [
+    { id: 'normal', name: '✨ Normál, ünnep nélküli', emoji: '✨' },
+    { id: 'christmas', name: '🎄 Karácsonyi dekoráció', emoji: '🎄' },
+    { id: 'newyear', name: '🎆 Szilveszteri dekoráció', emoji: '🎆' },
+    { id: 'easter', name: '🐰 Húsvéti dekoráció', emoji: '🐰' },
+    { id: 'valentine', name: '❤️ Valentin-napi dekoráció', emoji: '❤️' },
+    { id: 'halloween', name: '🎃 Halloween dekoráció', emoji: '🎃' },
+    { id: 'national', name: '🇭🇺 Nemzeti ünnepi dekoráció', emoji: '🇭🇺' },
+    { id: 'summer', name: '☀️ Nyári dekoráció', emoji: '☀️' },
+    { id: 'spring', name: '🌸 Tavaszi dekoráció', emoji: '🌸' },
+    { id: 'winter', name: '❄️ Téli dekoráció', emoji: '❄️' },
+    { id: 'birthday', name: '🎉 Születésnapi dekoráció', emoji: '🎉' },
+    { id: 'event', name: '🎊 Egyedi rendezvénydekoráció', emoji: '🎊' },
+    { id: 'custom', name: '🎨 Teljesen egyedi dekoráció', emoji: '🎨' },
+  ];
+
+  router.get('/owner/decoration/themes', requireOwner, (_req: AuthedRequest, res: Response) => {
+    res.json({ themes: DECORATION_THEMES });
+  });
+
+  router.get('/owner/decoration', requireOwner, (_req: AuthedRequest, res: Response) => {
+    const raw = getSetting('decoration_config');
+    let config: Record<string, unknown> = {};
+    try { if (raw) config = JSON.parse(raw); } catch { /* ignore */ }
+    const scheduleRaw = getSetting('decoration_schedule');
+    let schedule: Record<string, unknown> = {};
+    try { if (scheduleRaw) schedule = JSON.parse(scheduleRaw); } catch { /* ignore */ }
+    res.json({ config, schedule, themes: DECORATION_THEMES });
+  });
+
+  router.put('/owner/decoration', requireOwner, (req: AuthedRequest, res: Response) => {
+    const actor = req.authUser!;
+    const { config, schedule } = req.body as { config?: unknown; schedule?: unknown };
+    if (config !== undefined) {
+      setSetting('decoration_config', JSON.stringify(config ?? {}));
+    }
+    if (schedule !== undefined) {
+      setSetting('decoration_schedule', JSON.stringify(schedule ?? {}));
+    }
+    logAdminAction(actor, 'DECORATION_UPDATED', 'decoration', 'global', 'Arculat és dekoráció beállítások frissítve');
+    broadcastAll('platform:updated', { ts: Date.now() });
+    res.json({ ok: true });
+  });
+
+  router.post('/owner/decoration/preview', requireOwner, (req: AuthedRequest, res: Response) => {
+    // Returns the config as-is for preview (client-side renders it)
+    res.json({ ok: true, config: req.body?.config ?? {} });
+  });
+
+  router.post('/owner/decoration/reset', requireOwner, (req: AuthedRequest, res: Response) => {
+    const actor = req.authUser!;
+    setSetting('decoration_config', '{}');
+    setSetting('decoration_schedule', '{}');
+    logAdminAction(actor, 'DECORATION_RESET', 'decoration', 'global', 'Arculat alapértelmezettre visszaállítva');
+    broadcastAll('platform:updated', { ts: Date.now() });
+    res.json({ ok: true });
+  });
+
   // ==================== HÓSYSTEM MONITOR & HÓBACKUP ====================
   router.get('/owner/system', requireStaff, (req: AuthedRequest, res: Response) => {
     if (req.authUser!.role !== 'owner' && !req.permissions?.can_view_settings) {

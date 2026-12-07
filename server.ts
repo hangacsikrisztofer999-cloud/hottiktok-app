@@ -747,6 +747,8 @@ async function startServer() {
       featurePremiumEnabled: getSetting('feature_premium_enabled') !== '0',
       creatorSupportEnabled: getSetting('creator_support_enabled') !== '0',
       siteConfig: getLiveConfig(),
+      decorationConfig: (() => { try { return JSON.parse(getSetting('decoration_config') ?? '{}'); } catch { return {}; } })(),
+      decorationSchedule: (() => { try { return JSON.parse(getSetting('decoration_schedule') ?? '{}'); } catch { return {}; } })(),
       latestAnnouncement: latestAnnouncement
         ? {
             id: String(latestAnnouncement.id),
