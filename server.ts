@@ -968,7 +968,9 @@ async function startServer() {
 
   app.post('/api/auth/login', async (req: Request, res: Response) => {
     try {
-      const identifier = typeof req.body.identifier === 'string' ? req.body.identifier.trim().toLowerCase() : '';
+      const rawIdentifier = typeof req.body.identifier === 'string' ? req.body.identifier.trim().toLowerCase() : '';
+      // A felhasználók gyakran "@"-tal írják be a nevüket; a keresés mindkét alakot kezeli.
+      const identifier = rawIdentifier.replace(/^@+/, '');
       const password = typeof req.body.password === 'string' ? req.body.password : '';
       const ip = getClientIp(req);
       const ua = typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : '';
@@ -994,8 +996,10 @@ async function startServer() {
       }
 
       const userRow = db
-        .prepare('SELECT * FROM users WHERE LOWER(email) = LOWER(?) OR LOWER(username) = LOWER(?)')
-        .get(identifier, identifier) as Record<string, unknown> | undefined;
+        .prepare(
+          'SELECT * FROM users WHERE LOWER(email) = LOWER(?) OR LOWER(username) = LOWER(?) OR LOWER(username) = LOWER(?)'
+        )
+        .get(identifier, identifier, rawIdentifier) as Record<string, unknown> | undefined;
 
       if (!userRow) {
         const resAttempt = recordFailedAttempt(idKey);
