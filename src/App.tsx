@@ -384,6 +384,60 @@ function HoTikTokAppShell() {
     styleEl.textContent = buildThemeCss(theme);
   }, [platformState.siteConfig]);
 
+  // Arculat és dekoráció alkalmazása a nyilvános oldalon
+  useEffect(() => {
+    const dc = platformState.decorationConfig;
+    if (!dc || Object.keys(dc).length === 0) return;
+    const custom = dc.custom ?? {};
+    const branding = dc.branding ?? {};
+    const activeTheme = dc.activeTheme ?? 'normal';
+
+    // CSS változók beállítása
+    const root = document.documentElement;
+    if (custom.primaryColor) root.style.setProperty('--hotiktok-primary', custom.primaryColor);
+    if (custom.secondaryColor) root.style.setProperty('--hotiktok-secondary', custom.secondaryColor);
+    if (custom.backgroundColor) root.style.setProperty('--hotiktok-bg', custom.backgroundColor);
+    if (custom.textColor) root.style.setProperty('--hotiktok-text', custom.textColor);
+    if (custom.borderRadius != null) root.style.setProperty('--hotiktok-radius', `${custom.borderRadius}px`);
+    if (custom.fontDisplay) root.style.setProperty('--hotiktok-font-display', custom.fontDisplay);
+    if (custom.fontBody) root.style.setProperty('--hotiktok-font-body', custom.fontBody);
+
+    // Háttérkép alkalmazása
+    if (custom.backgroundImage) {
+      document.body.style.backgroundImage = `url(${custom.backgroundImage})`;
+      document.body.style.backgroundSize = 'cover';
+      document.body.style.backgroundPosition = 'center';
+      document.body.style.backgroundRepeat = 'no-repeat';
+      document.body.style.backgroundAttachment = 'fixed';
+    } else {
+      document.body.style.backgroundImage = '';
+    }
+
+    // Logó/branding frissítése a dokumentum címében
+    if (branding.appName) {
+      document.title = branding.appName;
+    }
+
+    // Favicon frissítése
+    if (branding.faviconUrl) {
+      let link = document.querySelector("link[rel~='icon']") as HTMLLinkElement | null;
+      if (!link) {
+        link = document.createElement('link');
+        link.rel = 'icon';
+        document.head.appendChild(link);
+      }
+      link.href = branding.faviconUrl;
+    }
+
+    // Téma osztály hozzáadása a body-hoz
+    document.body.classList.remove('hotiktok-theme-normal', 'hotiktok-theme-christmas', 'hotiktok-theme-newyear', 'hotiktok-theme-easter', 'hotiktok-theme-valentine', 'hotiktok-theme-halloween', 'hotiktok-theme-national', 'hotiktok-theme-summer', 'hotiktok-theme-spring', 'hotiktok-theme-winter', 'hotiktok-theme-birthday', 'hotiktok-theme-event', 'hotiktok-theme-custom');
+    document.body.classList.add(`hotiktok-theme-${activeTheme}`);
+
+    return () => {
+      // Cleanup nem szükséges, mert a következő frissítés felülírja
+    };
+  }, [platformState.decorationConfig]);
+
   // Előnézet a közzététel előtt (tulajdonosi, rövid életű token)
   useEffect(() => {
     const token = new URLSearchParams(window.location.search).get('themePreview');
@@ -600,6 +654,33 @@ function HoTikTokAppShell() {
     return () => {
       cancelled = true;
     };
+  }, [authTokenState, currentUser]);
+
+  // Automatikus bejelentkezés a böngésző jelszókezelőjéből (PWA újratelepítés / app törlés után is).
+  useEffect(() => {
+    if (authTokenState || currentUser) return;
+    if (!('credentials' in navigator)) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const cred = await (navigator as any).credentials.get({
+          password: true,
+          mediation: 'silent',
+        });
+        if (cancelled || !cred || !cred.id || !cred.password) return;
+        const data = await apiFetch<{ token: string; user: User }>('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ identifier: cred.id, password: cred.password, rememberMe: true }),
+        });
+        if (cancelled) return;
+        setAuthToken(data.token);
+        setAuthTokenState(data.token);
+        setCurrentUser(data.user);
+      } catch {
+        // ignore – a felhasználó manuálisan jelentkezhet be
+      }
+    })();
+    return () => { cancelled = true; };
   }, [authTokenState, currentUser]);
 
   useEffect(() => {

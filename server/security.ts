@@ -423,12 +423,14 @@ export function parseDeviceLabel(uaRaw: string): string {
 export function createSession(
   userId: string,
   adminElevated = false,
-  meta?: { ipAddress?: string; userAgent?: string }
+  meta?: { ipAddress?: string; userAgent?: string; rememberMe?: boolean }
 ): string {
   const token = crypto.randomBytes(32).toString('hex');
   const tokenHash = hashToken(token);
   const now = new Date();
-  const expires = new Date(now.getTime() + 1000 * 60 * 60 * 24 * 14);
+  // Alapértelmezett: 30 nap; "emlékezz rám": 90 nap
+  const days = meta?.rememberMe ? 90 : 30;
+  const expires = new Date(now.getTime() + 1000 * 60 * 60 * 24 * days);
   const ua = (meta?.userAgent ?? '').slice(0, 240);
   const ip = (meta?.ipAddress ?? '').slice(0, 80);
   const deviceLabel = parseDeviceLabel(ua);

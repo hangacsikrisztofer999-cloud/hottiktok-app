@@ -53,6 +53,7 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess, currentUs
   // Login state
   const [identifier, setIdentifier] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(false);
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [showBanAppealHint, setShowBanAppealHint] = useState(false);
 
@@ -107,9 +108,22 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess, currentUs
     try {
       const data = await apiFetch<{ token: string; user: User }>('/api/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ identifier, password: loginPassword }),
+        body: JSON.stringify({ identifier, password: loginPassword, rememberMe }),
       });
       setAuthToken(data.token);
+      // Hitelesítő adatok mentése a böngésző jelszókezelőjébe (PWA újratelepítés után is megmarad)
+      try {
+        if ('credentials' in navigator && typeof (window as any).PasswordCredential !== 'undefined') {
+          const cred = new (window as any).PasswordCredential({
+            id: identifier,
+            password: loginPassword,
+            name: data.user?.username || identifier,
+          });
+          await navigator.credentials.store(cred);
+        }
+      } catch {
+        // ignore
+      }
       onSuccess(data.user, data.token);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Sikertelen bejelentkezés.';
@@ -511,6 +525,16 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess, currentUs
                   </button>
                 </div>
               </div>
+
+              <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-600 bg-slate-900/80 accent-sky-400"
+                />
+                Emlékezz rám (bejelentkezve maradok az eszköz újraindítása után is)
+              </label>
 
               <button
                 type="submit"

@@ -1092,7 +1092,8 @@ async function startServer() {
         success: true,
       });
 
-      const token = createSession(String(userRow.id), false, { ipAddress: ip, userAgent: ua });
+      const rememberMe = req.body?.rememberMe === true;
+      const token = createSession(String(userRow.id), false, { ipAddress: ip, userAgent: ua, rememberMe });
       res.json({
         token,
         user: sanitizeUser(userRow),

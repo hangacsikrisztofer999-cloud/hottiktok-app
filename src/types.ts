@@ -927,6 +927,8 @@ export interface PlatformState {
   authChristmasGreeting: string;
   authSubtitle: string;
   homeWelcomeText: string;
+  decorationConfig?: any;
+  decorationSchedule?: any;
   season: 'winter' | 'christmas' | 'aurora' | 'frost' | string;
   snowEventTitle: string;
   snowEventUntil: string;
