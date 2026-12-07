@@ -18,6 +18,8 @@ import {
   Lock,
   Megaphone,
   MonitorSmartphone,
+  Palette,
+  UploadCloud,
   Plus,
   Radio,
   ScrollText,
@@ -78,6 +80,7 @@ type OwnerTab =
   | 'staff'
   | 'global'
   | 'weather'
+  | 'decoration'
   | 'commerce'
   | 'live'
   | 'emergency'
@@ -238,6 +241,12 @@ export function OwnerControlCenter({
   const [totpCode, setTotpCode] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [decorationConfig, setDecorationConfig] = useState<any>({});
+  const [decorationSchedule, setDecorationSchedule] = useState<any>({});
+  const [decorationBusy, setDecorationBusy] = useState(false);
+  const [decorationMsg, setDecorationMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const [decorationImages, setDecorationImages] = useState<{ id: string; title: string; url: string }[]>([]);
+  const [decorationUploadBusy, setDecorationUploadBusy] = useState(false);
 
   const [tab, setTab] = useState<OwnerTab>('analytics');
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
@@ -398,6 +407,71 @@ export function OwnerControlCenter({
   useEffect(() => {
     loadStatus();
   }, [currentUser.id, currentUser.role]);
+
+  useEffect(() => {
+    if (tab === 'decoration') void loadDecoration();
+  }, [tab]);
+
+  const loadDecoration = async () => {
+    try {
+      const res = await apiFetch<{ config: any; schedule: any }>('/api/owner/decoration');
+      setDecorationConfig(res.config ?? {});
+      setDecorationSchedule(res.schedule ?? {});
+      const imgRes = await apiFetch<{ images: { id: string; title: string; url: string }[] }>('/api/owner/decoration/images');
+      setDecorationImages(imgRes.images ?? []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Dekoráció betöltése sikertelen.');
+    }
+  };
+
+  const saveDecoration = async () => {
+    setDecorationBusy(true);
+    setDecorationMsg(null);
+    try {
+      await apiFetch('/api/owner/decoration', {
+        method: 'PUT',
+        body: JSON.stringify({ config: decorationConfig, schedule: decorationSchedule }),
+      });
+      setDecorationMsg({ kind: 'ok', text: 'Dekoráció beállítások mentve és közzétéve.' });
+      onPlatformUpdated();
+    } catch (err) {
+      setDecorationMsg({ kind: 'error', text: err instanceof Error ? err.message : 'Mentés sikertelen.' });
+    } finally {
+      setDecorationBusy(false);
+    }
+  };
+
+  const uploadDecorationImage = async (file: File) => {
+    setDecorationUploadBusy(true);
+    try {
+      const formData = new FormData();
+      formData.append('image', file);
+      const token = getAuthToken();
+      const res = await fetch('/api/owner/decoration/images/upload', {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: formData,
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ error: 'Feltöltés sikertelen.' }));
+        throw new Error(err.error ?? 'Feltöltés sikertelen.');
+      }
+      await loadDecoration();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Feltöltés sikertelen.');
+    } finally {
+      setDecorationUploadBusy(false);
+    }
+  };
+
+  const deleteDecorationImage = async (id: string) => {
+    try {
+      await apiFetch(`/api/owner/decoration/images/${id}`, { method: 'DELETE' });
+      await loadDecoration();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Törlés sikertelen.');
+    }
+  };
 
   const loadControlData = async (ownerMode = isOwner) => {
     const canViewStats = ownerMode || permissions?.can_view_settings;
@@ -1089,6 +1163,7 @@ export function OwnerControlCenter({
     { id: 'staff', label: 'Stáb, Feladatok & Fiókzár', allowed: isOwner || Boolean(permissions?.can_manage_admins) },
     { id: 'global', label: 'Arculat, Verzió & Kapcsolók', allowed: isOwner || Boolean(permissions?.can_edit_settings) },
     { id: 'weather', label: 'Havas Megjelenés & Események', allowed: isOwner || Boolean(permissions?.can_edit_settings) },
+    { id: 'decoration', label: '🎨 Arculat és dekoráció', allowed: isOwner || Boolean(permissions?.can_edit_settings) },
     { id: 'commerce', label: 'Promók, Előfizetés & Hirdetés', allowed: isOwner || Boolean(permissions?.can_edit_settings) },
     { id: 'live', label: 'Eszközök & WebRTC', allowed: isOwner || Boolean(permissions?.can_view_settings) },
     { id: 'emergency', label: 'Karbantartás & Vészhelyzet', allowed: isOwner || Boolean(permissions?.can_edit_settings) },
@@ -1896,6 +1971,212 @@ export function OwnerControlCenter({
               Megjelenés és eseménybeállítások mentése
             </button>
           </div>
+        </div>
+      )}
+
+      {/* DEKORÁCIÓ KÖZPONT */}
+      {tab === 'decoration' && (
+        <div className="space-y-6">
+          {decorationMsg && (
+            <div className={`rounded-xl border px-4 py-3 text-xs font-semibold ${decorationMsg.kind === 'ok' ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200' : 'border-rose-400/40 bg-rose-500/15 text-rose-200'}`}>
+              {decorationMsg.text}
+            </div>
+          )}
+
+          {/* Téma választó */}
+          <div className="rounded-3xl border border-slate-800 bg-[#0B172A]/95 p-6 space-y-4">
+            <div className="flex items-center gap-2">
+              <Palette className="h-5 w-5 text-sky-400" />
+              <h3 className="font-display text-base font-bold text-white">🎨 Téma és dekoráció választó</h3>
+            </div>
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+              {[
+                { id: 'normal', name: '✨ Normál', emoji: '✨' },
+                { id: 'christmas', name: '🎄 Karácsony', emoji: '🎄' },
+                { id: 'newyear', name: '🎆 Szilveszter', emoji: '🎆' },
+                { id: 'easter', name: '🐰 Húsvét', emoji: '🐰' },
+                { id: 'valentine', name: '❤️ Valentin', emoji: '❤️' },
+                { id: 'halloween', name: '🎃 Halloween', emoji: '🎃' },
+                { id: 'national', name: '🇭🇺 Nemzeti ünnep', emoji: '🇭🇺' },
+                { id: 'summer', name: '☀️ Nyár', emoji: '☀️' },
+                { id: 'spring', name: '🌸 Tavasz', emoji: '🌸' },
+                { id: 'winter', name: '❄️ Tél', emoji: '❄️' },
+                { id: 'birthday', name: '🎉 Születésnap', emoji: '🎉' },
+                { id: 'event', name: '🎊 Egyedi rendezvény', emoji: '🎊' },
+                { id: 'custom', name: '🎨 Teljesen egyedi', emoji: '🎨' },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setDecorationConfig((p: any) => ({ ...p, activeTheme: t.id }))}
+                  className={`flex flex-col items-center gap-1 rounded-xl border p-3 text-xs font-semibold transition ${
+                    (decorationConfig.activeTheme ?? 'normal') === t.id
+                      ? 'border-sky-500 bg-sky-500/20 text-sky-300 shadow-md'
+                      : 'border-slate-700 bg-slate-900/50 text-slate-400 hover:border-sky-500/50'
+                  }`}
+                >
+                  <span className="text-xl">{t.emoji}</span>
+                  <span>{t.name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Képfeltöltés */}
+          <div className="rounded-3xl border border-slate-800 bg-[#0B172A]/95 p-6 space-y-4">
+            <div className="flex items-center gap-2">
+              <UploadCloud className="h-5 w-5 text-sky-400" />
+              <h3 className="font-display text-base font-bold text-white">📸 Képgaléria</h3>
+            </div>
+            <div className="flex items-center gap-2">
+              <label className="flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-sky-500 px-4 text-xs font-bold text-slate-950 hover:bg-sky-400">
+                {decorationUploadBusy ? 'Feltöltés...' : '📤 Kép feltöltése'}
+                <input type="file" accept="image/*" className="hidden" disabled={decorationUploadBusy} onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (file) await uploadDecorationImage(file);
+                  e.target.value = '';
+                }} />
+              </label>
+              <button type="button" onClick={() => void loadDecoration()} className="h-10 rounded-xl border border-slate-700 px-4 text-xs font-semibold text-slate-300">🔄 Frissítés</button>
+            </div>
+            {decorationImages.length > 0 && (
+              <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+                {decorationImages.map((img) => (
+                  <div key={img.id} className="group relative overflow-hidden rounded-lg border border-slate-700">
+                    <img src={img.url} alt={img.title} className="h-16 w-full object-cover" />
+                    <button type="button" onClick={() => void deleteDecorationImage(img.id)} className="absolute right-0 top-0 hidden rounded-bl-lg bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold text-white group-hover:block">✕</button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Egyedi dekoráció */}
+          <div className="rounded-3xl border border-slate-800 bg-[#0B172A]/95 p-6 space-y-4">
+            <div className="flex items-center gap-2">
+              <Palette className="h-5 w-5 text-sky-400" />
+              <h3 className="font-display text-base font-bold text-white">🎨 Egyedi dekoráció és arculat</h3>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {[
+                { key: 'backgroundImage', label: 'Háttérkép' },
+                { key: 'logoUrl', label: 'Logó' },
+                { key: 'headerBannerUrl', label: 'Fejléc/Banner' },
+                { key: 'faviconUrl', label: 'Favicon' },
+                { key: 'loadingLogoUrl', label: 'Betöltési képernyő logó' },
+              ].map((field) => (
+                <div key={field.key} className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-300">{field.label}</label>
+                  <select
+                    value={decorationConfig.custom?.[field.key] ?? ''}
+                    onChange={(e) => setDecorationConfig((p: any) => ({ ...p, custom: { ...p.custom, [field.key]: e.target.value } }))}
+                    className="h-10 w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3 text-xs text-white"
+                  >
+                    <option value="">-- Nincs / URL beírása --</option>
+                    {decorationImages.map((img) => <option key={img.id} value={img.url}>{img.title}</option>)}
+                  </select>
+                  <input
+                    value={decorationConfig.custom?.[field.key] ?? ''}
+                    onChange={(e) => setDecorationConfig((p: any) => ({ ...p, custom: { ...p.custom, [field.key]: e.target.value } }))}
+                    placeholder="vagy írj be URL-t"
+                    className="h-9 w-full rounded-lg border border-slate-700 bg-slate-900/80 px-3 text-xs text-white"
+                  />
+                </div>
+              ))}
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-300">Elsődleges szín</label>
+                <input type="color" value={decorationConfig.custom?.primaryColor ?? '#38BDF8'} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, custom: { ...p.custom, primaryColor: e.target.value } }))} className="h-10 w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3" />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-300">Másodlagos szín</label>
+                <input type="color" value={decorationConfig.custom?.secondaryColor ?? '#818CF8'} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, custom: { ...p.custom, secondaryColor: e.target.value } }))} className="h-10 w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3" />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-300">Háttérszín</label>
+                <input type="color" value={decorationConfig.custom?.backgroundColor ?? '#F0F7FF'} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, custom: { ...p.custom, backgroundColor: e.target.value } }))} className="h-10 w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3" />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-300">Szöveg szín</label>
+                <input type="color" value={decorationConfig.custom?.textColor ?? '#1E293B'} onChange={(e) => setDecorationConfig((p: any) => ({ ...p, custom: { ...p.custom, textColor: e.target.value } }))} className="h-10 w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3" />
+              </div>
+            </div>
+          </div>
+
+          {/* Animációk */}
+          <div className="rounded-3xl border border-slate-800 bg-[#0B172A]/95 p-6 space-y-4">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-5 w-5 text-sky-400" />
+              <h3 className="font-display text-base font-bold text-white">✨ Animációk és látványelemek</h3>
+            </div>
+            <div className="space-y-2">
+              {[
+                { key: 'snow', label: '❄️ Hulló hó' },
+                { key: 'confetti', label: '🎊 Hulló konfetti' },
+                { key: 'fireworks', label: '🎆 Tűzijáték' },
+                { key: 'hearts', label: '❤️ Szívecskék' },
+                { key: 'sparkle', label: '✨ Csillogó effektek' },
+                { key: 'floatingDecor', label: '🎈 Lebegő dekorációk' },
+                { key: 'holidayLights', label: '💡 Ünnepi fények' },
+              ].map((anim) => {
+                const animConfig = decorationConfig.animations?.[anim.key] ?? { enabled: false, intensity: 50 };
+                return (
+                  <div key={anim.key} className="flex items-center gap-3 rounded-xl border border-slate-700 bg-slate-900/50 p-3">
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={animConfig.enabled}
+                        onChange={(e) => setDecorationConfig((p: any) => ({
+                          ...p,
+                          animations: { ...p.animations, [anim.key]: { ...animConfig, enabled: e.target.checked } },
+                        }))}
+                        className="h-4 w-4 accent-sky-400"
+                      />
+                      <span className="text-xs font-semibold text-slate-300">{anim.label}</span>
+                    </label>
+                    <div className="ml-auto flex items-center gap-2">
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={animConfig.intensity}
+                        onChange={(e) => setDecorationConfig((p: any) => ({
+                          ...p,
+                          animations: { ...p.animations, [anim.key]: { ...animConfig, intensity: Number(e.target.value) } },
+                        }))}
+                        className="w-20"
+                      />
+                      <span className="w-8 text-xs font-bold text-slate-400">{animConfig.intensity}%</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Mentés */}
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={decorationBusy}
+              onClick={() => void saveDecoration()}
+              className="h-11 rounded-xl bg-sky-500 hover:bg-sky-400 px-6 text-xs font-bold text-slate-950 disabled:opacity-60"
+            >
+              {decorationBusy ? 'Mentés...' : '💾 Mentés és közzététel'}
+            </button>
+            <button
+              type="button"
+              onClick={() => { setDecorationConfig({}); setDecorationSchedule({}); }}
+              className="h-11 rounded-xl border border-slate-700 px-6 text-xs font-bold text-slate-300"
+            >
+              🔄 Visszaállítás
+            </button>
+          </div>
+
+          {decorationMsg && (
+            <span className={`text-xs font-semibold ${decorationMsg.kind === 'ok' ? 'text-emerald-400' : 'text-rose-400'}`}>
+              {decorationMsg.text}
+            </span>
+          )}
         </div>
       )}
 
