@@ -3,6 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
+const connectionString = process.env.DATABASE_URL || process.env.LAYERBASE_URL || '';
+const useLayerbase = !!connectionString;
+
 // A DATA_DIR / UPLOADS_DIR környezeti változóval a hoszting szolgáltató állandó kötetére
 // (persistent volume) is tehetők az adatok. Alapértelmezésben a projektkönyvtár marad.
 const dataDir = path.resolve(process.cwd(), process.env.DATA_DIR || (fs.existsSync('/var/data') ? '/var/data' : 'data'));
@@ -89,7 +92,80 @@ if (tursoUrl && tursoToken) {
 // TURSO_REMOTE_ONLY=1 esetén váltható a közvetlen kapcsolatra.
 const useRemoteOnly = Boolean(tursoUrl && tursoToken) && process.env.TURSO_REMOTE_ONLY === '1';
 
+function makeLayerbaseDb(connStr: string) {
+  const { Pool } = require('pg');
+  const deasync = require('deasync');
+  const pool = new Pool({
+    connectionString: connStr,
+    ssl: connStr.includes('sslmode=require') ? { rejectUnauthorized: false } : undefined,
+    max: 20,
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 10000,
+  });
+  function convertPlaceholders(sql: string) {
+    let n = 0; let out = ''; let sq = false; let dq = false;
+    for (let i = 0; i < sql.length; i++) {
+      const ch = sql[i];
+      if (ch === "'" && !dq) { sq = !sq; out += ch; }
+      else if (ch === '"' && !sq) { dq = !dq; out += ch; }
+      else if (ch === '?' && !sq && !dq) { out += '$' + (++n); }
+      else { out += ch; }
+    }
+    return out;
+  }
+  function q(sql: string, params: any[]) {
+    let result: any = null; let error: any = null; let done = false;
+    pool.query(sql, params).then(function(r: any) { result = r; done = true; }).catch(function(e: any) { error = e; done = true; });
+    deasync.loopWhile(function() { return !done; });
+    if (error) throw error;
+    return result;
+  }
+  return {
+    prepare: function(sql: string) {
+      const pgSql = convertPlaceholders(sql);
+      return {
+        get: function() { const r = q(pgSql, Array.prototype.slice.call(arguments)); return r ? r.rows[0] : undefined; },
+        all: function() { const r = q(pgSql, Array.prototype.slice.call(arguments)); return r ? r.rows : []; },
+        run: function() { const r = q(pgSql, Array.prototype.slice.call(arguments)); return { changes: r ? (r.rowCount || 0) : 0 }; },
+      };
+    },
+    exec: function(sql: string) {
+      const statements = sql.split(';').map(function(s: string) { return s.trim(); }).filter(Boolean);
+      for (const stmt of statements) {
+        if (/^PRAGMA/i.test(stmt)) continue;
+        try { q(stmt, []); } catch (err: any) {
+          const msg = err.message || "";
+          if (!msg.includes('already exists') && !msg.includes('duplicate')) {
+            if (!msg.includes('no such column') && !msg.includes('duplicate column')) {
+              console.error('DB exec error:', msg.slice(0, 120));
+            }
+          }
+        }
+      }
+    },
+    sync: function() {},
+    transaction: function(fn: any) {
+      const self = this;
+      return function() {
+        self.exec('BEGIN');
+        try { const r = fn.apply(null, arguments); self.exec('COMMIT'); return r; }
+        catch (e) { self.exec('ROLLBACK'); throw e; }
+      };
+    },
+  };
+}
+
 function openDatabase(): { db: any; mode: 'local' | 'replica' | 'remote' } {
+  if (useLayerbase) {
+    try {
+      const db = makeLayerbaseDb(connectionString);
+      db.exec('SELECT 1');
+      console.log('Using Layerbase database (remote).');
+      return { db: db, mode: 'remote' };
+    } catch (err) {
+      console.error('Layerbase connection failed, falling back to local SQLite:', err);
+    }
+  }
   // Direct remote-only connection
   if (useRemoteOnly) {
     try {
@@ -118,7 +194,7 @@ function openDatabase(): { db: any; mode: 'local' | 'replica' | 'remote' } {
   }
 
   // Local-only
-  return { db: new Database(dbPath, {}), mode: 'local' };
+  return { db: new Database(dbPath, {}), mode: 'local' as const };
 }
 
 const _opened = openDatabase();
