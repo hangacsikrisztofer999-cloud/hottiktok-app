@@ -2391,13 +2391,34 @@ if (clCount === 0) {
   ).run(crypto.randomUUID(), nowInitIso);
 }
 
+const _settingsCache = new Map<string, string | null>();
+let _settingsCacheLoaded = false;
+let _settingsCacheTs = 0;
+
+function loadSettingsCache(): void {
+  try {
+    const rows = db.prepare('SELECT key, value FROM app_settings').all() as { key: string; value: string }[];
+    _settingsCache.clear();
+    for (const r of rows) _settingsCache.set(r.key, r.value);
+    _settingsCacheLoaded = true;
+    _settingsCacheTs = Date.now();
+  } catch {
+    // ignore - will retry
+  }
+}
+
 export function getSetting(key: string): string | null {
-  const row = db.prepare('SELECT value FROM app_settings WHERE key = ?').get(key) as { value: string } | undefined;
-  return row ? row.value : null;
+  if (!_settingsCacheLoaded || (Date.now() - _settingsCacheTs) > 30000) {
+    loadSettingsCache();
+  }
+  if (_settingsCache.has(key)) return _settingsCache.get(key) ?? null;
+  return null;
 }
 
 export function setSetting(key: string, value: string): void {
   db.prepare('INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value);
+  _settingsCache.set(key, value);
+  _settingsCacheTs = Date.now();
 }
 
 export function getDbFilePath(): string {
