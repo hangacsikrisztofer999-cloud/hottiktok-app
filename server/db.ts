@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 
 // A DATA_DIR / UPLOADS_DIR környezeti változóval a hoszting szolgáltató állandó kötetére
 // (persistent volume) is tehetők az adatok. Alapértelmezésben a projektkönyvtár marad.
-const dataDir = path.resolve(process.cwd(), process.env.DATA_DIR || 'data');
+const dataDir = path.resolve(process.cwd(), process.env.DATA_DIR || (fs.existsSync('/var/data') ? '/var/data' : 'data'));
 export const backupsDir = path.join(dataDir, 'backups');
 if (!fs.existsSync(dataDir)) {
   fs.mkdirSync(dataDir, { recursive: true });
@@ -14,7 +14,7 @@ if (!fs.existsSync(backupsDir)) {
   fs.mkdirSync(backupsDir, { recursive: true });
 }
 
-export const uploadsRoot = path.resolve(process.cwd(), process.env.UPLOADS_DIR || 'uploads');
+export const uploadsRoot = path.resolve(process.cwd(), process.env.UPLOADS_DIR || (fs.existsSync('/var/data') ? '/var/data/uploads' : 'uploads'));
 export const avatarsDir = path.join(uploadsRoot, 'avatars');
 export const coversDir = path.join(uploadsRoot, 'covers');
 export const videosDir = path.join(uploadsRoot, 'videos');
