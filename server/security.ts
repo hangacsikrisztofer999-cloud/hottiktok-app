@@ -520,9 +520,15 @@ type TelemetryEntry = {
 const telemetryQueue: TelemetryEntry[] = [];
 let telemetryTimer: ReturnType<typeof setTimeout> | null = null;
 
+// Replica módban minden beszúrt sor külön hálózati körút, ezért egyszerre csak
+// néhány sort írunk ki; a többlet diagnosztikai adat elvész, ez belefér.
+const TELEMETRY_FLUSH_LIMIT = 5;
+
 function flushTelemetry(): void {
   telemetryTimer = null;
   if (telemetryQueue.length === 0) return;
+  const dropCount = Math.max(0, telemetryQueue.length - TELEMETRY_FLUSH_LIMIT);
+  if (dropCount > 0) telemetryQueue.splice(0, dropCount);
   const batch = telemetryQueue.splice(0, telemetryQueue.length);
   try {
     const stmt = db.prepare(
