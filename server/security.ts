@@ -685,19 +685,26 @@ export function sanitizeSvgMarkup(rawSvg: string): string {
 const MAX_ATTEMPTS = 5;
 const LOCKOUT_MS = 15 * 60 * 1000;
 
-export function checkLockout(key: string): { locked: boolean; remainingSeconds: number } {
-  const row = db
-    .prepare('SELECT attempts, locked_until, last_attempt_at FROM login_attempts WHERE key = ?')
-    .get(key) as { attempts: number; locked_until: string | null; last_attempt_at: string } | undefined;
-  if (!row || !row.locked_until) {
-    return { locked: false, remainingSeconds: 0 };
-  }
-  const lockedUntilMs = new Date(row.locked_until).getTime();
+// A próbálkozás-számláló memóriában él: adatbázis-írás nélkül, azonnal válaszol.
+// Egy példány fut, ezért ez elég; újraindításkor a számláló nullázódik.
+const loginAttempts = new Map<string, { attempts: number; lockedUntil: number | null; lastAttemptAt: number }>();
+
+function pruneLoginAttempts(): void {
+  if (loginAttempts.size < 5000) return;
   const nowMs = Date.now();
-  if (lockedUntilMs > nowMs) {
-    return { locked: true, remainingSeconds: Math.ceil((lockedUntilMs - nowMs) / 1000) };
+  for (const [key, row] of loginAttempts) {
+    if (row.lastAttemptAt < nowMs - LOCKOUT_MS * 4) loginAttempts.delete(key);
   }
-  db.prepare('DELETE FROM login_attempts WHERE key = ?').run(key);
+}
+
+export function checkLockout(key: string): { locked: boolean; remainingSeconds: number } {
+  const row = loginAttempts.get(key);
+  if (!row || !row.lockedUntil) return { locked: false, remainingSeconds: 0 };
+  const nowMs = Date.now();
+  if (row.lockedUntil > nowMs) {
+    return { locked: true, remainingSeconds: Math.ceil((row.lockedUntil - nowMs) / 1000) };
+  }
+  loginAttempts.delete(key);
   return { locked: false, remainingSeconds: 0 };
 }
 
@@ -705,29 +712,21 @@ export function recordFailedAttempt(
   key: string,
   maxLimit = MAX_ATTEMPTS
 ): { locked: boolean; remainingAttempts: number; remainingSeconds: number } {
-  const now = new Date();
-  const row = db
-    .prepare('SELECT attempts, last_attempt_at FROM login_attempts WHERE key = ?')
-    .get(key) as { attempts: number; last_attempt_at: string } | undefined;
+  const nowMs = Date.now();
+  const row = loginAttempts.get(key);
 
   let attempts = 1;
-  if (row) {
-    const lastMs = new Date(row.last_attempt_at).getTime();
-    if (now.getTime() - lastMs < LOCKOUT_MS) {
-      attempts = row.attempts + 1;
-    }
+  if (row && nowMs - row.lastAttemptAt < LOCKOUT_MS) {
+    attempts = row.attempts + 1;
   }
 
-  let lockedUntil: string | null = null;
+  let lockedUntil: number | null = null;
   if (attempts >= maxLimit) {
-    lockedUntil = new Date(now.getTime() + LOCKOUT_MS).toISOString();
+    lockedUntil = nowMs + LOCKOUT_MS;
   }
 
-  db.prepare(
-    `INSERT INTO login_attempts (key, attempts, locked_until, last_attempt_at)
-     VALUES (?, ?, ?, ?)
-     ON CONFLICT(key) DO UPDATE SET attempts = excluded.attempts, locked_until = excluded.locked_until, last_attempt_at = excluded.last_attempt_at`
-  ).run(key, attempts, lockedUntil, now.toISOString());
+  loginAttempts.set(key, { attempts, lockedUntil, lastAttemptAt: nowMs });
+  pruneLoginAttempts();
 
   return {
     locked: Boolean(lockedUntil),
@@ -737,7 +736,7 @@ export function recordFailedAttempt(
 }
 
 export function clearFailedAttempts(key: string): void {
-  db.prepare('DELETE FROM login_attempts WHERE key = ?').run(key);
+  loginAttempts.delete(key);
 }
 
 export function findBannedWordsInText(text: string): string[] {
