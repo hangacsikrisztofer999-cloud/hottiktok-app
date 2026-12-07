@@ -138,15 +138,14 @@ export function OwnerApp() {
   interface ContestItem {
     id: string;
     title: string;
+    theme?: string;
     description?: string;
-    category?: string;
     status?: string;
-    start_time?: string;
-    end_time?: string;
-    enrollment_start?: string;
-    enrollment_deadline?: string;
-    max_participants?: number;
-    created_at?: string;
+    startAt?: string;
+    endAt?: string;
+    rewardCoins?: number;
+    entries?: unknown[];
+    createdAt?: string;
   }
   const [contests, setContests] = useState<ContestItem[]>([]);
   const [contestsLoading, setContestsLoading] = useState(false);
@@ -298,8 +297,8 @@ export function OwnerApp() {
   const loadContests = useCallback(async () => {
     setContestsLoading(true);
     try {
-      const res = await apiFetch<{ ok: true; rows: ContestItem[] }>('/api/contests/all');
-      setContests(res.rows ?? []);
+      const res = await apiFetch<{ enabled: boolean; contests: ContestItem[] }>('/api/contests');
+      setContests(res.contests ?? []);
     } catch (err) {
       notify('error', err instanceof Error ? err.message : 'A versenyek betöltése nem sikerült.');
     } finally {
@@ -1935,24 +1934,20 @@ export function OwnerApp() {
                       setContestBusy(true);
                       setContestMsg(null);
                       try {
-                        const body = {
-                          title: contestForm.title.trim(),
-                          description: contestForm.description.trim(),
-                          category: contestForm.category.trim(),
-                          enrollment_start: contestForm.enrollment_start,
-                          enrollment_deadline: contestForm.enrollment_deadline,
-                          start: contestForm.start,
-                          end: contestForm.end,
-                          max_participants: contestForm.max_participants ? Number(contestForm.max_participants) : undefined,
-                          participation_conditions: contestForm.participation_conditions.trim(),
-                          rules: contestForm.rules.trim(),
-                          winner_selection_mode: contestForm.winner_selection_mode.trim(),
-                        };
-                        const res = await apiFetch<{ ok: true; contestId: string }>('/api/contests/create', {
+                        const fd = new FormData();
+                        fd.append('title', contestForm.title.trim());
+                        fd.append('theme', contestForm.category.trim() || 'Általános');
+                        fd.append('description', contestForm.description.trim());
+                        fd.append('rulesText', contestForm.rules.trim());
+                        fd.append('rewardCoins', '150');
+                        fd.append('rewardBadgeName', 'Heti Alkotó Bajnok');
+                        if (contestForm.start) fd.append('startAt', contestForm.start);
+                        if (contestForm.end) fd.append('endAt', contestForm.end);
+                        const res = await apiFetch<{ id: string; coverUrl: string }>('/api/admin/contests', {
                           method: 'POST',
-                          body: JSON.stringify(body),
+                          body: fd,
                         });
-                        setContestMsg({ kind: 'ok', text: `Verseny létrehozva (ID: ${res.contestId}).` });
+                        setContestMsg({ kind: 'ok', text: `Verseny létrehozva (ID: ${res.id}).` });
                         setContestForm({
                           title: '',
                           description: '',
@@ -1985,7 +1980,7 @@ export function OwnerApp() {
                     <input
                       value={contestForm.category}
                       onChange={(e) => setContestForm((p) => ({ ...p, category: e.target.value }))}
-                      placeholder="Kategória"
+                      placeholder="Téma (pl. Téli Tájak)"
                       required
                       className="h-11 rounded-xl border border-slate-300 px-3 text-sm"
                     />
@@ -2098,21 +2093,26 @@ export function OwnerApp() {
                             <div>
                               <p className="font-semibold text-slate-900">{c.title}</p>
                               <p className="text-xs text-slate-500">
-                                {c.category ?? 'Nincs kategória'} · Státusz: {c.status ?? '—'}
+                                {c.theme ?? 'Nincs téma'} · Státusz: {c.status ?? '—'} · Jutalom: {c.rewardCoins ?? 0} HóCoin
                               </p>
-                              {c.start_time && c.end_time && (
+                              {c.startAt && c.endAt && (
                                 <p className="text-xs text-slate-500">
-                                  Verseny: {new Date(c.start_time).toLocaleString('hu-HU')} –{' '}
-                                  {new Date(c.end_time).toLocaleString('hu-HU')}
+                                  Verseny: {new Date(c.startAt).toLocaleString('hu-HU')} –{' '}
+                                  {new Date(c.endAt).toLocaleString('hu-HU')}
                                 </p>
                               )}
+                              <p className="text-xs text-slate-500">Nevezések: {c.entries?.length ?? 0}</p>
                             </div>
                             <div className="flex flex-wrap gap-2">
                               <button
                                 type="button"
                                 onClick={async () => {
                                   try {
-                                    await apiFetch(`/api/contests/${c.id}/toggle`, { method: 'POST' });
+                                    const newStatus = c.status === 'archived' ? 'active' : 'archived';
+                                    await apiFetch(`/api/admin/contests/${c.id}`, {
+                                      method: 'PUT',
+                                      body: JSON.stringify({ status: newStatus }),
+                                    });
                                     await loadContests();
                                     notify('ok', 'Állapot frissítve.');
                                   } catch (err) {
@@ -2121,14 +2121,14 @@ export function OwnerApp() {
                                 }}
                                 className="rounded-lg border border-sky-300 px-2.5 py-1 text-xs font-semibold text-sky-700 hover:bg-sky-50"
                               >
-                                Állapot váltás
+                                {c.status === 'archived' ? 'Aktiválás' : 'Archiválás'}
                               </button>
                               <button
                                 type="button"
                                 onClick={async () => {
                                   if (!window.confirm('Biztosan törlöd ezt a versenyt?')) return;
                                   try {
-                                    await apiFetch(`/api/contests/${c.id}/revoke`, { method: 'POST' });
+                                    await apiFetch(`/api/admin/contests/${c.id}`, { method: 'DELETE' });
                                     await loadContests();
                                     notify('ok', 'Verseny törölve.');
                                   } catch (err) {

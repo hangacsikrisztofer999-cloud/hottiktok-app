@@ -70,7 +70,6 @@ import { createWorldRouter } from './server/routes/worldRoutes.ts';
 import { createRoomsAndCreatorRouter } from './server/routes/roomsAndCreatorRoutes.ts';
 import { createStudioRouter } from './server/routes/studioRoutes.ts';
 import { createGovernanceRouter } from './server/routes/governanceRoutes.ts';
-import { createContestRouter } from './server/routes/contestRoutes.ts';
 import { createModerationRouter, evaluateAutoModText } from './server/routes/moderationRoutes.ts';
 import { createModeratorRouter } from './server/routes/moderatorRoutes.ts';
 import { createStickerAndContestRouter } from './server/routes/stickerAndContestRoutes.ts';
@@ -2724,7 +2723,6 @@ async function startServer() {
   app.use('/api', createModerationRouter(createNotification));
   app.use('/api', createModeratorRouter(createNotification));
   app.use('/api', createStickerAndContestRouter(createNotification));
-  app.use('/api', createContestRouter());
 
   // ==================== REPORTS ====================
   app.post('/api/reports', requireAuth, (req: AuthedRequest, res: Response) => {

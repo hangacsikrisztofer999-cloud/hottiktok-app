@@ -385,6 +385,22 @@ export function createStickerAndContestRouter(
     res.json({ ok: true });
   });
 
+  // OWNER ONLY: Delete Contest
+  router.delete('/admin/contests/:id', requireOwner, (req: AuthedRequest, res: Response) => {
+    const actor = req.authUser!;
+    const id = String(req.params.id);
+    const existing = db.prepare('SELECT * FROM weekly_contests WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+    if (!existing) {
+      res.status(404).json({ error: 'A verseny nem található.' });
+      return;
+    }
+    db.prepare('DELETE FROM contest_votes WHERE contest_id = ?').run(id);
+    db.prepare('DELETE FROM contest_entries WHERE contest_id = ?').run(id);
+    db.prepare('DELETE FROM weekly_contests WHERE id = ?').run(id);
+    logAdminAction(actor, 'CONTEST_DELETED', 'contest', id, String(existing.title));
+    res.json({ ok: true });
+  });
+
   // OWNER ONLY: Announce Winner & Grant Rewards + Archive
   router.post('/admin/contests/:id/announce-winner', requireOwner, (req: AuthedRequest, res: Response) => {
     const actor = req.authUser!;
