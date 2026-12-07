@@ -149,14 +149,29 @@ export function OwnerApp() {
   }
   const [contests, setContests] = useState<ContestItem[]>([]);
   const [contestsLoading, setContestsLoading] = useState(false);
+  const defaultContestStart = () => {
+    const d = new Date();
+    d.setMinutes(0, 0, 0);
+    d.setHours(d.getHours() + 1);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+  const defaultContestEnd = () => {
+    const d = new Date();
+    d.setDate(d.getDate() + 7);
+    d.setMinutes(0, 0, 0);
+    d.setHours(20, 0, 0, 0);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
   const [contestForm, setContestForm] = useState({
     title: '',
     description: '',
     category: '',
     enrollment_start: '',
     enrollment_deadline: '',
-    start: '',
-    end: '',
+    start: defaultContestStart(),
+    end: defaultContestEnd(),
     max_participants: '',
     participation_conditions: '',
     rules: '',
@@ -1954,8 +1969,8 @@ export function OwnerApp() {
                           category: '',
                           enrollment_start: '',
                           enrollment_deadline: '',
-                          start: '',
-                          end: '',
+                          start: defaultContestStart(),
+                          end: defaultContestEnd(),
                           max_participants: '',
                           participation_conditions: '',
                           rules: '',
@@ -2001,6 +2016,7 @@ export function OwnerApp() {
                         min="2026-01-01T00:00"
                         className="mt-1 h-11 w-full rounded-xl border border-slate-300 px-3 text-sm"
                       />
+                      <span className="mt-1 block text-[11px] font-normal text-slate-500">Pl. 2026. 05. 15. 12:00</span>
                     </label>
                     <label className="text-xs font-semibold text-slate-600">
                       Verseny vége (opcionális)
@@ -2011,6 +2027,7 @@ export function OwnerApp() {
                         min="2026-01-01T00:00"
                         className="mt-1 h-11 w-full rounded-xl border border-slate-300 px-3 text-sm"
                       />
+                      <span className="mt-1 block text-[11px] font-normal text-slate-500">Pl. 2026. 05. 22. 20:00</span>
                     </label>
 
                     <textarea
