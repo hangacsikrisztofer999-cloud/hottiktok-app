@@ -60,12 +60,8 @@ if (fs.existsSync(stagedRestorePath)) {
 }
 const tursoUrl = process.env.TURSO_DATABASE_URL;
 const tursoToken = process.env.TURSO_AUTH_TOKEN;
-// Beágyazott Turso replica csak kifejezett kérésre (TURSO_SYNC=1). Alapból helyi
-// SQLite fájl megy: a replikánál minden írás a felhőbe megy szinkron módon, és ha
-// a hálózat lassú, az egész szerver megfagy (10+ másodperces válaszidők).
-const tursoEnabled = Boolean(tursoUrl && tursoToken) && process.env.TURSO_SYNC === '1';
 const dbOptions: { syncUrl?: string; authToken?: string; syncPeriod?: number } = {};
-if (tursoEnabled) {
+if (tursoUrl && tursoToken) {
   dbOptions.syncUrl = tursoUrl;
   dbOptions.authToken = tursoToken;
   // Periodikus szinkron nincs: a szinkron blokkolja az eseményhurkot, ami 1-4
@@ -75,7 +71,7 @@ if (tursoEnabled) {
   dbOptions.syncPeriod = 0;
 }
 // If migrating from node:sqlite, remove old db file that lacks libsql metadata
-if (tursoEnabled) {
+if (tursoUrl && tursoToken) {
   const metaPath = `${dbPath}-info`;
   if (fs.existsSync(dbPath) && !fs.existsSync(metaPath)) {
     for (const suffix of ['', '-wal', '-shm', '-info']) {
@@ -91,7 +87,7 @@ if (tursoEnabled) {
 // gyorsak, a szinkron pedig ritkán (120 mp-enként) fut. A közvetlen (remote-only)
 // mód minden lekérdezést hálózaton keresztül, blokkolóan végez, ezért lassabb.
 // TURSO_REMOTE_ONLY=1 esetén váltható a közvetlen kapcsolatra.
-const useRemoteOnly = tursoEnabled && process.env.TURSO_REMOTE_ONLY === '1';
+const useRemoteOnly = Boolean(tursoUrl && tursoToken) && process.env.TURSO_REMOTE_ONLY === '1';
 
 export const db = useRemoteOnly
   ? new Database(tursoUrl as string, { authToken: tursoToken as string } as Database.Options)
@@ -100,7 +96,7 @@ export const db = useRemoteOnly
 // Diagnosztika: melyik adatbázis-módban fut a szerver (local / replica / remote)
 export const dbMode: 'local' | 'replica' | 'remote' = useRemoteOnly
   ? 'remote'
-  : tursoEnabled
+  : tursoUrl && tursoToken
     ? 'replica'
     : 'local';
 
@@ -111,7 +107,7 @@ try {
 }
 
 // Initial sync on startup only when using the embedded replica
-if (!useRemoteOnly && tursoEnabled) {
+if (!useRemoteOnly && tursoUrl && tursoToken) {
   try {
     db.sync();
     console.log('Initial Turso sync completed');
