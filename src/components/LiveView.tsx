@@ -158,6 +158,25 @@ export function LiveView({ currentUser, onRequireAuth, onOpenEconomy, onBalanceU
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
+  const studioVideoContainerRef = useRef<HTMLDivElement | null>(null);
+  const watchVideoContainerRef = useRef<HTMLDivElement | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  const toggleFullscreen = useCallback((containerRef: { current: HTMLDivElement | null }) => {
+    const el = containerRef.current;
+    if (!el) return;
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => undefined);
+    } else {
+      el.requestFullscreen().catch(() => undefined);
+    }
+  }, []);
+
+  useEffect(() => {
+    const handler = () => setIsFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', handler);
+    return () => document.removeEventListener('fullscreenchange', handler);
+  }, []);
 
   sessionIdRef.current = sessionId;
   isHostRef.current = isHost;
@@ -473,8 +492,8 @@ export function LiveView({ currentUser, onRequireAuth, onOpenEconomy, onBalanceU
     setPreparing(true);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
-        audio: { echoCancellation: true, noiseSuppression: true },
+        video: { width: { ideal: 1920 }, height: { ideal: 1080 }, facingMode: 'user', frameRate: { ideal: 30 } },
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, sampleRate: 48000 },
       });
       localStreamRef.current = stream;
       setLocalStream(stream);
@@ -759,7 +778,7 @@ export function LiveView({ currentUser, onRequireAuth, onOpenEconomy, onBalanceU
                   onClick={() => void joinSession(item)}
                   className="group overflow-hidden rounded-3xl border border-slate-200 bg-white text-left transition-shadow hover:shadow-xl dark:border-slate-800 dark:bg-slate-900"
                 >
-                  <div className="relative flex h-40 items-center justify-center bg-gradient-to-br from-slate-900 via-sky-950 to-slate-900">
+                  <div className="relative flex h-56 items-center justify-center bg-gradient-to-br from-slate-900 via-sky-950 to-slate-900">
                     <span className="text-5xl">❄️</span>
                     <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-md bg-rose-600 px-2 py-1 text-[10px] font-black uppercase tracking-wider text-white">
                       <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" /> Élő
@@ -797,9 +816,21 @@ export function LiveView({ currentUser, onRequireAuth, onOpenEconomy, onBalanceU
       {/* STÚDIÓ (közvetítő) */}
       {mode === 'studio' && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_320px]">
-          <div className="overflow-hidden rounded-3xl border border-slate-800 bg-black">
+          <div ref={studioVideoContainerRef} className="overflow-hidden rounded-3xl border border-slate-800 bg-black">
             <div className="relative">
               <video ref={localVideoRef} autoPlay muted playsInline className="aspect-video w-full bg-black object-cover" />
+              <button
+                type="button"
+                onClick={() => toggleFullscreen(studioVideoContainerRef)}
+                className="absolute right-3 bottom-3 z-20 grid h-9 w-9 place-items-center rounded-xl bg-black/60 text-white backdrop-blur-sm hover:bg-black/80 transition"
+                aria-label="Teljes képernyő"
+              >
+                {isFullscreen ? (
+                  <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 9V4.5M9 9H4.5M9 9L3.75 3.75M15 9h4.5M15 9V4.5M15 9l5.25-5.25M9 15v4.5M9 15H4.5M9 15l-5.25 5.25M15 15h4.5M15 15v4.5m0-4.5l5.25 5.25" /></svg>
+                ) : (
+                  <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15" /></svg>
+                )}
+              </button>
               <div className="absolute left-3 top-3 flex items-center gap-2">
                 <span className="inline-flex items-center gap-1 rounded-md bg-rose-600 px-2 py-1 text-[10px] font-black uppercase tracking-wider text-white">
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" /> Élő
@@ -887,8 +918,20 @@ export function LiveView({ currentUser, onRequireAuth, onOpenEconomy, onBalanceU
       {/* NÉZŐ */}
       {mode === 'watch' && sessionInfo && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_320px]">
-          <div className="relative overflow-hidden rounded-3xl border border-slate-800 bg-black">
+          <div ref={watchVideoContainerRef} className="relative overflow-hidden rounded-3xl border border-slate-800 bg-black">
             <video ref={remoteVideoRef} autoPlay playsInline className="aspect-video w-full bg-black object-contain" />
+            <button
+              type="button"
+              onClick={() => toggleFullscreen(watchVideoContainerRef)}
+              className="absolute right-3 bottom-3 z-20 grid h-9 w-9 place-items-center rounded-xl bg-black/60 text-white backdrop-blur-sm hover:bg-black/80 transition"
+              aria-label="Teljes képernyő"
+            >
+              {isFullscreen ? (
+                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 9V4.5M9 9H4.5M9 9L3.75 3.75M15 9h4.5M15 9V4.5M15 9l5.25-5.25M9 15v4.5M9 15H4.5M9 15l-5.25 5.25M15 15h4.5M15 15v4.5m0-4.5l5.25 5.25" /></svg>
+              ) : (
+                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15" /></svg>
+              )}
+            </button>
             {!remoteStream && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-slate-300">
                 <span className="text-4xl">❄️</span>

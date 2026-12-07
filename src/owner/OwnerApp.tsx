@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
+  BarChart3,
   Bot,
   CheckCircle2,
   ChevronRight,
   Eye,
   ExternalLink,
+  Film,
   Home,
   Gift,
   History,
@@ -45,7 +47,10 @@ type Section =
   | 'ownerCode'
   | 'newyear'
   | 'contests'
-  | 'appCustomization';
+  | 'appCustomization'
+  | 'users'
+  | 'videos'
+  | 'stats';
 
 interface VersionItem {
   id: string;
@@ -85,6 +90,9 @@ const SECTIONS: { id: Section; label: string; icon: typeof LayoutDashboard }[] =
   { id: 'newyear', label: 'Szilveszteri téma', icon: Sparkles },
   { id: 'contests', label: 'Versenyek', icon: Trophy },
   { id: 'appCustomization', label: 'App testreszabás', icon: SlidersHorizontal },
+  { id: 'users', label: 'Felhasználók', icon: Users },
+  { id: 'videos', label: 'Videók', icon: Film },
+  { id: 'stats', label: 'Statisztikák', icon: BarChart3 },
 ];
 
 const FONT_OPTIONS = ['Outfit', 'Plus Jakarta Sans', 'system-ui', 'Georgia', 'Trebuchet MS'];
@@ -150,7 +158,36 @@ export function OwnerApp() {
     entries?: unknown[];
     createdAt?: string;
   }
+  interface UserItem {
+    id: string;
+    username: string;
+    email: string;
+    role: string;
+    isBanned: boolean;
+    banReason: string;
+    isVerifiedCreator: boolean;
+    hocoins: number;
+    createdAt: string;
+  }
+  interface VideoItem {
+    id: string;
+    userId: string;
+    username: string;
+    description: string;
+    thumbnailUrl: string;
+    viewsCount: number;
+    isRemoved: boolean;
+    featuredUntil: string | null;
+    createdAt: string;
+  }
   const [contests, setContests] = useState<ContestItem[]>([]);
+  const [usersList, setUsersList] = useState<UserItem[]>([]);
+  const [usersTotal, setUsersTotal] = useState(0);
+  const [usersQuery, setUsersQuery] = useState('');
+  const [videosList, setVideosList] = useState<VideoItem[]>([]);
+  const [videosTotal, setVideosTotal] = useState(0);
+  const [videosQuery, setVideosQuery] = useState('');
+  const [analyticsData, setAnalyticsData] = useState<any>(null);
   const [contestsLoading, setContestsLoading] = useState(false);
   const defaultContestStart = () => {
     const d = new Date();
@@ -401,12 +438,44 @@ export function OwnerApp() {
     }
   }, []);
 
+  const loadUsers = useCallback(async () => {
+    try {
+      const res = await apiFetch<{ total: number; users: UserItem[] }>(`/api/owner/users?q=${encodeURIComponent(usersQuery)}&limit=50`);
+      setUsersList(res.users ?? []);
+      setUsersTotal(res.total ?? 0);
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Felhasználók betöltése sikertelen.');
+    }
+  }, [usersQuery]);
+
+  const loadVideos = useCallback(async () => {
+    try {
+      const res = await apiFetch<{ total: number; videos: VideoItem[] }>(`/api/owner/videos?q=${encodeURIComponent(videosQuery)}&limit=50`);
+      setVideosList(res.videos ?? []);
+      setVideosTotal(res.total ?? 0);
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Videók betöltése sikertelen.');
+    }
+  }, [videosQuery]);
+
+  const loadAnalytics = useCallback(async () => {
+    try {
+      const res = await apiFetch<any>('/api/owner/analytics');
+      setAnalyticsData(res);
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Statisztikák betöltése sikertelen.');
+    }
+  }, []);
+
   useEffect(() => {
     if (section === 'ownerCode') void loadOwnerCode();
     if (section === 'coinEarning') void loadCoinEarning();
     if (section === 'contests') void loadContests();
     if (section === 'appCustomization') void loadAppCustomization();
-  }, [section, loadOwnerCode, loadCoinEarning, loadContests, loadAppCustomization]);
+    if (section === 'users') void loadUsers();
+    if (section === 'videos') void loadVideos();
+    if (section === 'stats') void loadAnalytics();
+  }, [section, loadOwnerCode, loadCoinEarning, loadContests, loadAppCustomization, loadUsers, loadVideos, loadAnalytics]);
 
   const searchCoinUsers = useCallback(async () => {
     const q = coinSearch.trim();
@@ -2434,6 +2503,232 @@ export function OwnerApp() {
                     <span className={`text-sm font-semibold ${appCustMsg.kind === 'ok' ? 'text-emerald-600' : 'text-rose-600'}`}>
                       {appCustMsg.text}
                     </span>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {section === 'users' && (
+              <div className="space-y-5">
+                <div className="rounded-2xl border border-sky-200 bg-white p-5">
+                  <h2 className="font-display text-lg font-bold">Felhasználók kezelése</h2>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Összesen: {usersTotal} felhasználó. Keresés név vagy email alapján.
+                  </p>
+                  <div className="mt-4 flex gap-2">
+                    <input
+                      value={usersQuery}
+                      onChange={(e) => setUsersQuery(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') void loadUsers(); }}
+                      placeholder="Keresés név vagy email..."
+                      className="h-11 flex-1 rounded-xl border border-slate-300 px-3 text-sm"
+                    />
+                    <button type="button" onClick={() => void loadUsers()} className="h-11 rounded-xl bg-sky-500 px-4 text-sm font-bold text-white">
+                      Keresés
+                    </button>
+                  </div>
+                  <div className="mt-4 overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
+                          <th className="py-2 pr-3">Felhasználó</th>
+                          <th className="py-2 pr-3">Email</th>
+                          <th className="py-2 pr-3">Rang</th>
+                          <th className="py-2 pr-3">HóCoin</th>
+                          <th className="py-2 pr-3">Állapot</th>
+                          <th className="py-2">Műveletek</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {usersList.map((u) => (
+                          <tr key={u.id} className="border-b border-slate-100">
+                            <td className="py-2 pr-3 font-semibold">@{u.username}</td>
+                            <td className="py-2 pr-3 text-xs text-slate-500">{u.email}</td>
+                            <td className="py-2 pr-3">
+                              <select
+                                value={u.role}
+                                onChange={async (e) => {
+                                  try {
+                                    await apiFetch(`/api/owner/users/${u.id}/role`, { method: 'POST', body: JSON.stringify({ role: e.target.value }) });
+                                    notify('ok', `@${u.username} rangja módosítva: ${e.target.value}`);
+                                    void loadUsers();
+                                  } catch (err) {
+                                    notify('error', err instanceof Error ? err.message : 'Rang módosítás sikertelen.');
+                                  }
+                                }}
+                                className="h-8 rounded-lg border border-slate-300 px-2 text-xs"
+                              >
+                                <option value="user">user</option>
+                                <option value="helper_moderator">helper_moderator</option>
+                                <option value="moderator">moderator</option>
+                                <option value="admin">admin</option>
+                                <option value="head_admin">head_admin</option>
+                              </select>
+                            </td>
+                            <td className="py-2 pr-3">{u.hocoins}</td>
+                            <td className="py-2 pr-3">
+                              {u.isBanned ? (
+                                <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-bold text-rose-700">Tiltva</span>
+                              ) : (
+                                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700">Aktív</span>
+                              )}
+                            </td>
+                            <td className="py-2">
+                              <div className="flex gap-1">
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    try {
+                                      await apiFetch(`/api/owner/users/${u.id}/lock`, { method: 'POST', body: JSON.stringify({ locked: !u.isBanned, reason: 'Tulajdonosi zárolás' }) });
+                                      notify('ok', u.isBanned ? `@${u.username} feloldva.` : `@${u.username} zárolva.`);
+                                      void loadUsers();
+                                    } catch (err) {
+                                      notify('error', err instanceof Error ? err.message : 'Zárolás sikertelen.');
+                                    }
+                                  }}
+                                  className={`rounded-lg px-2 py-1 text-xs font-bold ${u.isBanned ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}
+                                >
+                                  {u.isBanned ? 'Feloldás' : 'Zárolás'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    if (!window.confirm(`Biztosan törlöd @${u.username} fiókját?`)) return;
+                                    try {
+                                      await apiFetch(`/api/owner/users/${u.id}`, { method: 'DELETE' });
+                                      notify('ok', `@${u.username} törölve.`);
+                                      void loadUsers();
+                                    } catch (err) {
+                                      notify('error', err instanceof Error ? err.message : 'Törlés sikertelen.');
+                                    }
+                                  }}
+                                  className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-bold text-slate-700 hover:bg-rose-100 hover:text-rose-700"
+                                >
+                                  Törlés
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    {usersList.length === 0 && <p className="py-6 text-center text-sm text-slate-400">Nincs találat.</p>}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {section === 'videos' && (
+              <div className="space-y-5">
+                <div className="rounded-2xl border border-sky-200 bg-white p-5">
+                  <h2 className="font-display text-lg font-bold">Videók moderálása</h2>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Összesen: {videosTotal} videó. Keresés leírás vagy felhasználónév alapján.
+                  </p>
+                  <div className="mt-4 flex gap-2">
+                    <input
+                      value={videosQuery}
+                      onChange={(e) => setVideosQuery(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') void loadVideos(); }}
+                      placeholder="Keresés..."
+                      className="h-11 flex-1 rounded-xl border border-slate-300 px-3 text-sm"
+                    />
+                    <button type="button" onClick={() => void loadVideos()} className="h-11 rounded-xl bg-sky-500 px-4 text-sm font-bold text-white">
+                      Keresés
+                    </button>
+                  </div>
+                  <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {videosList.map((v) => (
+                      <div key={v.id} className={`overflow-hidden rounded-2xl border ${v.isRemoved ? 'border-rose-300 bg-rose-50' : 'border-slate-200 bg-white'}`}>
+                        {v.thumbnailUrl && (
+                          <img src={v.thumbnailUrl} alt="" className="h-32 w-full object-cover" />
+                        )}
+                        <div className="p-3">
+                          <p className="truncate text-xs font-bold text-slate-900">@{v.username}</p>
+                          <p className="mt-0.5 line-clamp-2 text-xs text-slate-500">{v.description || '(nincs leírás)'}</p>
+                          <p className="mt-1 text-[10px] text-slate-400">{v.viewsCount} megtekintés · {new Date(v.createdAt).toLocaleDateString('hu-HU')}</p>
+                          {v.featuredUntil && (
+                            <p className="mt-0.5 text-[10px] font-bold text-amber-600">⭐ Featured: {new Date(v.featuredUntil).toLocaleDateString('hu-HU')}-ig</p>
+                          )}
+                          <div className="mt-2 flex flex-wrap gap-1">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await apiFetch(`/api/owner/videos/${v.id}/remove`, { method: 'POST', body: JSON.stringify({ removed: !v.isRemoved }) });
+                                  notify('ok', v.isRemoved ? 'Videó visszaállítva.' : 'Videó eltávolítva.');
+                                  void loadVideos();
+                                } catch (err) {
+                                  notify('error', err instanceof Error ? err.message : 'Művelet sikertelen.');
+                                }
+                              }}
+                              className={`rounded-lg px-2 py-1 text-xs font-bold ${v.isRemoved ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}
+                            >
+                              {v.isRemoved ? 'Visszaállítás' : 'Eltávolítás'}
+                            </button>
+                            {!v.featuredUntil && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    await apiFetch(`/api/owner/videos/${v.id}/feature`, { method: 'POST', body: JSON.stringify({ days: 7 }) });
+                                    notify('ok', 'Videó featured (7 nap).');
+                                    void loadVideos();
+                                  } catch (err) {
+                                    notify('error', err instanceof Error ? err.message : 'Művelet sikertelen.');
+                                  }
+                                }}
+                                className="rounded-lg bg-amber-100 px-2 py-1 text-xs font-bold text-amber-700"
+                              >
+                                ⭐ Featured
+                              </button>
+                            )}
+                            {v.featuredUntil && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    await apiFetch(`/api/owner/videos/${v.id}/unfeature`, { method: 'POST' });
+                                    notify('ok', 'Featured eltávolítva.');
+                                    void loadVideos();
+                                  } catch (err) {
+                                    notify('error', err instanceof Error ? err.message : 'Művelet sikertelen.');
+                                  }
+                                }}
+                                className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-bold text-slate-700"
+                              >
+                                Unfeature
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  {videosList.length === 0 && <p className="py-6 text-center text-sm text-slate-400">Nincs találat.</p>}
+                </div>
+              </div>
+            )}
+
+            {section === 'stats' && (
+              <div className="space-y-5">
+                <div className="rounded-2xl border border-sky-200 bg-white p-5">
+                  <h2 className="font-display text-lg font-bold">Statisztikák</h2>
+                  <p className="mt-1 text-sm text-slate-500">Platform analitika és áttekintés.</p>
+                  <div className="mt-4">
+                    <button type="button" onClick={() => void loadAnalytics()} className="h-11 rounded-xl bg-sky-500 px-4 text-sm font-bold text-white">
+                      Frissítés
+                    </button>
+                  </div>
+                  {analyticsData && (
+                    <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                      {Object.entries(analyticsData).map(([key, val]) => (
+                        <div key={key} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                          <p className="text-[10px] uppercase tracking-wider text-slate-500">{key}</p>
+                          <p className="mt-1 text-lg font-bold text-slate-900">{typeof val === 'object' ? JSON.stringify(val) : String(val)}</p>
+                        </div>
+                      ))}
+                    </div>
                   )}
                 </div>
               </div>

@@ -1196,6 +1196,151 @@ export function createOwnerRouter(
     res.json({ ok: true, isVerifiedCreator: verified });
   });
 
+  // ==================== FELHASZNÁLÓ KEZELÉS ====================
+  router.get('/owner/users', requirePermission('can_manage_users'), (req: AuthedRequest, res: Response) => {
+    const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    const role = typeof req.query.role === 'string' ? req.query.role.trim() : '';
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit ?? 50)));
+    const offset = Math.max(0, Number(req.query.offset ?? 0));
+
+    const conditions: string[] = [];
+    const params: unknown[] = [];
+    if (q) {
+      conditions.push('(username LIKE ? OR email LIKE ?)');
+      params.push(`%${q}%`, `%${q}%`);
+    }
+    if (role) {
+      conditions.push('role = ?');
+      params.push(role);
+    }
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const total = (db.prepare(`SELECT COUNT(*) AS c FROM users ${where}`).get(...params) as { c: number }).c;
+    const rows = db.prepare(
+      `SELECT id, username, email, role, is_banned, ban_reason, is_verified_creator, hocoins, hopoints, created_at, last_seen_at FROM users ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`
+    ).all(...params, limit, offset) as {
+      id: string; username: string; email: string; role: string; is_banned: number; ban_reason: string;
+      is_verified_creator: number; hocoins: number; hopoints: number; created_at: string; last_seen_at: string | null;
+    }[];
+    res.json({ total, users: rows.map((r) => ({
+      id: r.id, username: r.username, email: r.email, role: r.role,
+      isBanned: r.is_banned === 1, banReason: r.ban_reason,
+      isVerifiedCreator: r.is_verified_creator === 1,
+      hocoins: r.hocoins, hopoints: r.hopoints,
+      createdAt: r.created_at, lastSeenAt: r.last_seen_at,
+    })) });
+  });
+
+  router.post('/owner/users/:id/role', requirePermission('can_manage_admins'), (req: AuthedRequest, res: Response) => {
+    const actor = req.authUser!;
+    const targetId = String(req.params.id);
+    const newRole = typeof req.body?.role === 'string' ? req.body.role.trim() : '';
+    const validRoles = ['user', 'helper_moderator', 'moderator', 'admin', 'head_admin'];
+    if (!validRoles.includes(newRole)) {
+      res.status(400).json({ error: 'Érvénytelen rang.' });
+      return;
+    }
+    if (targetId === actor.id) {
+      res.status(400).json({ error: 'Saját rangodat nem módosíthatod.' });
+      return;
+    }
+    const target = db.prepare('SELECT id, username, role FROM users WHERE id = ?').get(targetId) as
+      | { id: string; username: string; role: string }
+      | undefined;
+    if (!target) {
+      res.status(404).json({ error: 'A felhasználó nem található.' });
+      return;
+    }
+    if (target.role === 'owner') {
+      res.status(403).json({ error: 'A tulajdonos rangja védett.' });
+      return;
+    }
+    db.prepare('UPDATE users SET role = ? WHERE id = ?').run(newRole, targetId);
+    logAdminAction(actor, 'ROLE_CHANGED', 'user', targetId, `@${target.username}: ${target.role} → ${newRole}`);
+    res.json({ ok: true, role: newRole });
+  });
+
+  router.delete('/owner/users/:id', requirePermission('can_manage_users'), (req: AuthedRequest, res: Response) => {
+    const actor = req.authUser!;
+    const targetId = String(req.params.id);
+    if (targetId === actor.id) {
+      res.status(400).json({ error: 'Saját fiókodat nem törölheted.' });
+      return;
+    }
+    const target = db.prepare('SELECT id, username, role FROM users WHERE id = ?').get(targetId) as
+      | { id: string; username: string; role: string }
+      | undefined;
+    if (!target) {
+      res.status(404).json({ error: 'A felhasználó nem található.' });
+      return;
+    }
+    if (target.role === 'owner') {
+      res.status(403).json({ error: 'A tulajdonos fiókja védett.' });
+      return;
+    }
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(targetId);
+    db.prepare('DELETE FROM users WHERE id = ?').run(targetId);
+    logAdminAction(actor, 'USER_DELETED', 'user', targetId, `@${target.username} törölve`);
+    res.json({ ok: true });
+  });
+
+  // ==================== VIDEÓ MODERÁLÁS ====================
+  router.get('/owner/videos', requirePermission('can_delete_videos'), (req: AuthedRequest, res: Response) => {
+    const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit ?? 50)));
+    const offset = Math.max(0, Number(req.query.offset ?? 0));
+    const conditions: string[] = [];
+    const params: unknown[] = [];
+    if (q) {
+      conditions.push('(v.description LIKE ? OR u.username LIKE ?)');
+      params.push(`%${q}%`, `%${q}%`);
+    }
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const total = (db.prepare(`SELECT COUNT(*) AS c FROM videos v JOIN users u ON u.id = v.user_id ${where}`).get(...params) as { c: number }).c;
+    const rows = db.prepare(
+      `SELECT v.id, v.user_id, v.description, v.thumbnail_url, v.views_count, v.is_removed, v.featured_until, v.created_at, u.username FROM videos v JOIN users u ON u.id = v.user_id ${where} ORDER BY v.created_at DESC LIMIT ? OFFSET ?`
+    ).all(...params, limit, offset) as {
+      id: string; user_id: string; description: string; thumbnail_url: string; views_count: number;
+      is_removed: number; featured_until: string | null; created_at: string; username: string;
+    }[];
+    res.json({ total, videos: rows.map((r) => ({
+      id: r.id, userId: r.user_id, username: r.username, description: r.description,
+      thumbnailUrl: r.thumbnail_url, viewsCount: r.views_count,
+      isRemoved: r.is_removed === 1, featuredUntil: r.featured_until,
+      createdAt: r.created_at,
+    })) });
+  });
+
+  router.post('/owner/videos/:id/remove', requirePermission('can_delete_videos'), (req: AuthedRequest, res: Response) => {
+    const actor = req.authUser!;
+    const videoId = String(req.params.id);
+    const removed = Boolean(req.body.removed);
+    const target = db.prepare('SELECT id, user_id FROM videos WHERE id = ?').get(videoId) as { id: string; user_id: string } | undefined;
+    if (!target) { res.status(404).json({ error: 'A videó nem található.' }); return; }
+    db.prepare('UPDATE videos SET is_removed = ? WHERE id = ?').run(removed ? 1 : 0, videoId);
+    logAdminAction(actor, removed ? 'VIDEO_REMOVED' : 'VIDEO_RESTORED', 'video', videoId, `video ${videoId}`);
+    res.json({ ok: true, isRemoved: removed });
+  });
+
+  router.post('/owner/videos/:id/feature', requirePermission('can_delete_videos'), (req: AuthedRequest, res: Response) => {
+    const actor = req.authUser!;
+    const videoId = String(req.params.id);
+    const days = Math.max(1, Math.min(30, Number(req.body?.days ?? 7)));
+    const target = db.prepare('SELECT id FROM videos WHERE id = ?').get(videoId) as { id: string } | undefined;
+    if (!target) { res.status(404).json({ error: 'A videó nem található.' }); return; }
+    const until = new Date(Date.now() + days * 86400000).toISOString();
+    db.prepare('UPDATE videos SET featured_until = ? WHERE id = ?').run(until, videoId);
+    logAdminAction(actor, 'VIDEO_FEATURED', 'video', videoId, `${days} napig featured`);
+    res.json({ ok: true, featuredUntil: until });
+  });
+
+  router.post('/owner/videos/:id/unfeature', requirePermission('can_delete_videos'), (req: AuthedRequest, res: Response) => {
+    const actor = req.authUser!;
+    const videoId = String(req.params.id);
+    db.prepare('UPDATE videos SET featured_until = NULL WHERE id = ?').run(videoId);
+    logAdminAction(actor, 'VIDEO_UNFEATURED', 'video', videoId, 'featured eltávolítva');
+    res.json({ ok: true });
+  });
+
   // ==================== HÓSYSTEM MONITOR & HÓBACKUP ====================
   router.get('/owner/system', requireStaff, (req: AuthedRequest, res: Response) => {
     if (req.authUser!.role !== 'owner' && !req.permissions?.can_view_settings) {
