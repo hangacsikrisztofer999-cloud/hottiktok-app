@@ -131,8 +131,8 @@ try {
   console.error('PRAGMA foreign_keys error (non-fatal):', err);
 }
 
-// Initial sync on startup only when using the embedded replica
-if (!useRemoteOnly && tursoUrl && tursoToken) {
+// Initial sync on startup only when using the embedded replica (and Turso is available)
+if (dbMode === 'replica') {
   try {
     db.sync();
     console.log('Initial Turso sync completed');
