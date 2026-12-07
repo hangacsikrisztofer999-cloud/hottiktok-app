@@ -409,8 +409,18 @@ function HoTikTokAppShell() {
       document.body.style.backgroundPosition = 'center';
       document.body.style.backgroundRepeat = 'no-repeat';
       document.body.style.backgroundAttachment = 'fixed';
+      // Root container háttér átlátszóvá tétele style tag-gel
+      let bgStyle = document.getElementById('hotiktok-deco-bg') as HTMLStyleElement | null;
+      if (!bgStyle) {
+        bgStyle = document.createElement('style');
+        bgStyle.id = 'hotiktok-deco-bg';
+        document.head.appendChild(bgStyle);
+      }
+      bgStyle.textContent = '.bg-\\[#F0F7FF\\], .dark .bg-\\[#060D1A\\] { background-color: transparent !important; }';
     } else {
       document.body.style.backgroundImage = '';
+      const bgStyle = document.getElementById('hotiktok-deco-bg');
+      if (bgStyle) bgStyle.remove();
     }
 
     // Logó/branding frissítése a dokumentum címében
