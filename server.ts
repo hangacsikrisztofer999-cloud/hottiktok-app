@@ -450,11 +450,14 @@ async function startServer() {
   app.post('/api/owner/site-config/publish', requireAuth, requireOwner, (req: AuthedRequest, res: Response) => {
     const label = typeof req.body?.label === 'string' ? req.body.label : 'Közzététel';
     const result = publishDraft(req.authUser!.username, label);
+    broadcastAll('platform:updated', { ts: Date.now() });
     res.json({ ok: true, config: result.config, version: result.version });
   });
 
   app.post('/api/owner/site-config/discard', requireAuth, requireOwner, (_req: AuthedRequest, res: Response) => {
-    res.json({ ok: true, draft: discardDraft() });
+    const result = discardDraft();
+    broadcastAll('platform:updated', { ts: Date.now() });
+    res.json({ ok: true, draft: result });
   });
 
   app.post('/api/owner/site-config/restore', requireAuth, requireOwner, (req: AuthedRequest, res: Response) => {
@@ -464,6 +467,7 @@ async function startServer() {
       res.status(404).json({ error: 'A kiválasztott verzió nem található.' });
       return;
     }
+    broadcastAll('platform:updated', { ts: Date.now() });
     res.json({ ok: true, draft: restored });
   });
 
@@ -691,6 +695,7 @@ async function startServer() {
 
   // ==================== PUBLIC PLATFORM STATE & SYSTEM MESSAGES ====================
   app.get('/api/platform/state', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     const nowIso = new Date().toISOString();
     const latestAnnouncement = db
       .prepare(

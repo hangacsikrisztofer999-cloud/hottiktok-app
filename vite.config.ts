@@ -131,7 +131,7 @@ export default defineConfig(() => {
               handler: 'NetworkFirst',
               options: {
                 cacheName: 'hotiktok-api-cache',
-                networkTimeoutSeconds: 4,
+                networkTimeoutSeconds: 10,
                 expiration: { maxEntries: 40, maxAgeSeconds: 60 * 10 },
               },
             },
