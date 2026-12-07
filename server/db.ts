@@ -89,16 +89,41 @@ if (tursoUrl && tursoToken) {
 // TURSO_REMOTE_ONLY=1 esetén váltható a közvetlen kapcsolatra.
 const useRemoteOnly = Boolean(tursoUrl && tursoToken) && process.env.TURSO_REMOTE_ONLY === '1';
 
-export const db = useRemoteOnly
-  ? new Database(tursoUrl as string, { authToken: tursoToken as string } as Database.Options)
-  : new Database(dbPath, dbOptions);
+function openDatabase(): { db: any; mode: 'local' | 'replica' | 'remote' } {
+  // Direct remote-only connection
+  if (useRemoteOnly) {
+    try {
+      return {
+        db: new Database(tursoUrl as string, { authToken: tursoToken as string } as Database.Options),
+        mode: 'remote',
+      };
+    } catch (err) {
+      console.error('Remote Turso connection failed, falling back to local SQLite:', err);
+    }
+  }
 
-// Diagnosztika: melyik adatbázis-módban fut a szerver (local / replica / remote)
-export const dbMode: 'local' | 'replica' | 'remote' = useRemoteOnly
-  ? 'remote'
-  : tursoUrl && tursoToken
-    ? 'replica'
-    : 'local';
+  // Embedded replica (local + Turso sync)
+  if (tursoUrl && tursoToken) {
+    try {
+      return { db: new Database(dbPath, dbOptions), mode: 'replica' };
+    } catch (err) {
+      console.error('Turso sync/connection failed (blocked or suspended?), falling back to local-only SQLite:', err);
+      console.warn('TIP: Remove TURSO_DATABASE_URL and TURSO_AUTH_TOKEN env vars to disable Turso entirely.');
+      // Remove sync metadata so the local DB opens cleanly without sync
+      const metaPath = `${dbPath}-info`;
+      if (fs.existsSync(metaPath)) {
+        try { fs.unlinkSync(metaPath); } catch { /* ignore */ }
+      }
+    }
+  }
+
+  // Local-only
+  return { db: new Database(dbPath, {}), mode: 'local' };
+}
+
+const _opened = openDatabase();
+export const db = _opened.db;
+export const dbMode: 'local' | 'replica' | 'remote' = _opened.mode;
 
 try {
   db.exec('PRAGMA foreign_keys = ON;');
