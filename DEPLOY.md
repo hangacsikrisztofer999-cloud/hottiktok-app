@@ -53,6 +53,7 @@ Tegyél elé HTTPS-t (Caddy vagy Nginx + Let's Encrypt). A PWA telepítéshez **
 | `UPLOADS_DIR` | Feltöltött videók/képek könyvtára (állandó kötet!) |
 | `ADMIN_PASSCODE` | Opcionális admin belépő kód |
 | `VAPID_*` | Web Push kulcsok (ha üres, a szerver generál és eltárol) |
+| `BROWSERLESS_TOKEN` | Browserless API token (opcionalis, csak a `browserless:check` szkripthez) |
 
 ## Telepítés a telefonra
 
@@ -65,3 +66,32 @@ Tegyél elé HTTPS-t (Caddy vagy Nginx + Let's Encrypt). A PWA telepítéshez **
 - A `data/` és `uploads/` mappák az éles üzem adatai – ezeket kösd állandó kötetre, különben
   újraindításkor elvesznek.
 - Az adatbázis és a feltöltések a `DATA_DIR`/`UPLOADS_DIR` alá kerülnek, ha be van állítva.
+
+## Browserless (felhos boengeszo ellenorzes)
+
+A `scripts/browserless-check.mjs` egy Browserless felhos Chrome-ot nyit meg Puppeteerrel (CDP-n
+keresztul), betolt egy nyilvanos oldalt, es kiirja a cimet. Igy ellenorizheto, hogy a token es a
+halozat rendben van-e, illetve hogy az eles PWA valoban renderel a bongeszoben.
+
+1. Regisztralj a https://browserless.io oldalon, majd masold ki az API tokent az
+   [account dashboardrol](https://browserless.io/account/).
+2. Tedd a `.env` fajlba (a `.env` git-ignoralt, tokent soha ne commitolj):
+
+   ```
+   BROWSERLESS_TOKEN="a-te-tokened"
+   ```
+
+3. Telepites es futtatas:
+
+   ```bash
+   npm install                            # vagy: bun install (a puppeteer-core csomaghoz kell)
+   npm run browserless:check              # https://example.com - cim + H1
+   npm run browserless:check https://<a-te-cimed>.onrender.com/   # a sajat PWA ellenorzese
+   ```
+
+- Alapertelmezett vegpont: `wss://production-ams.browserless.io` (Amszterdam). Londonhoz
+  `production-lon`, US Westhez `production-sfo` a `scripts/browserless-check.mjs` elejen levo
+  `BROWSERLESS_HOST` sorban.
+- A token a kapcsolat URL-jeben utazik (`?token=...`), mert a WebSocket nem tud `Authorization`
+  fejlecet kuldeni.
+- Ha a token ures, a szkript 1-es kilepesi koddal all le, tehat CI-ben sem fut veletlenul.

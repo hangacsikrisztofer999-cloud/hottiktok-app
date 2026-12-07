@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
+    "browserless:check": "node scripts/browserless-check.mjs",
     "mobile:sync": "npm run build && npx cap sync",
     "mobile:android": "npx cap open android",
     "mobile:ios": "npx cap open ios"
@@ -36,6 +37,7 @@
     "motion": "^12.23.24",
     "multer": "^2.5.0",
     "pg": "^8.23.1",
+    "puppeteer-core": "^26.0.0",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "vite": "^8.3.0",

@@ -3,6 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+
 const connectionString = process.env.DATABASE_URL || process.env.LAYERBASE_URL || '';
 const useLayerbase = !!connectionString;
 
@@ -108,7 +111,7 @@ function makeLayerbaseDb(connStr: string) {
     // Add ON CONFLICT DO NOTHING for INSERT statements that lack it
     if (/INSERT\s+INTO/i.test(sql) && !/ON\s+CONFLICT/i.test(sql)) {
       const trimmed = sql.trim();
-      if (trimmed.endsWith(')')) { sql = trimmed + ' ON CONFLICT DO NOTHING'; }
+      sql = trimmed + ' ON CONFLICT DO NOTHING';
     }
     let n = 0; let out = ''; let sq = false; let dq = false;
     for (let i = 0; i < sql.length; i++) {
@@ -137,15 +140,14 @@ function makeLayerbaseDb(connStr: string) {
       };
     },
     exec: function(sql: string) {
-      const statements = sql.split(';').map(function(s: string) { return s.trim(); }).filter(Boolean);
-      for (const stmt of statements) {
-        if (/^PRAGMA/i.test(stmt)) continue;
-        try { q(stmt, []); } catch (err: any) {
-          const msg = err.message || "";
-          if (!msg.includes('already exists') && !msg.includes('duplicate')) {
-            if (!msg.includes('no such column') && !msg.includes('duplicate column')) {
-              console.error('DB exec error:', msg.slice(0, 120));
-            }
+      // Run as a single multi-statement query for speed (pg supports this)
+      const cleaned = sql.replace(/PRAGMA[^;]*;?/gi, "").trim();
+      if (!cleaned) return;
+      try { q(cleaned, []); } catch (err: any) {
+        const msg = err.message || "";
+        if (!msg.includes("already exists") && !msg.includes("duplicate")) {
+          if (!msg.includes("no such column") && !msg.includes("duplicate column")) {
+            console.error("DB exec error:", msg.slice(0, 200));
           }
         }
       }
