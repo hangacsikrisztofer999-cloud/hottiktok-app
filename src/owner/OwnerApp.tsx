@@ -1993,66 +1993,26 @@ export function OwnerApp() {
                       className="sm:col-span-2 rounded-xl border border-slate-300 px-3 py-2 text-sm"
                     />
                     <label className="text-xs font-semibold text-slate-600">
-                      Jelentkezés kezdete
-                      <input
-                        type="datetime-local"
-                        value={contestForm.enrollment_start}
-                        onChange={(e) => setContestForm((p) => ({ ...p, enrollment_start: e.target.value }))}
-                        required
-                        className="mt-1 h-11 w-full rounded-xl border border-slate-300 px-3 text-sm"
-                      />
-                    </label>
-                    <label className="text-xs font-semibold text-slate-600">
-                      Jelentkezési határidő
-                      <input
-                        type="datetime-local"
-                        value={contestForm.enrollment_deadline}
-                        onChange={(e) => setContestForm((p) => ({ ...p, enrollment_deadline: e.target.value }))}
-                        required
-                        className="mt-1 h-11 w-full rounded-xl border border-slate-300 px-3 text-sm"
-                      />
-                    </label>
-                    <label className="text-xs font-semibold text-slate-600">
-                      Verseny kezdete
+                      Verseny kezdete (opcionális)
                       <input
                         type="datetime-local"
                         value={contestForm.start}
                         onChange={(e) => setContestForm((p) => ({ ...p, start: e.target.value }))}
-                        required
+                        min="2026-01-01T00:00"
                         className="mt-1 h-11 w-full rounded-xl border border-slate-300 px-3 text-sm"
                       />
                     </label>
                     <label className="text-xs font-semibold text-slate-600">
-                      Verseny vége
+                      Verseny vége (opcionális)
                       <input
                         type="datetime-local"
                         value={contestForm.end}
                         onChange={(e) => setContestForm((p) => ({ ...p, end: e.target.value }))}
-                        required
+                        min="2026-01-01T00:00"
                         className="mt-1 h-11 w-full rounded-xl border border-slate-300 px-3 text-sm"
                       />
                     </label>
-                    <input
-                      value={contestForm.max_participants}
-                      onChange={(e) => setContestForm((p) => ({ ...p, max_participants: e.target.value }))}
-                      placeholder="Max. résztvevő (opcionális)"
-                      type="number"
-                      min={1}
-                      className="h-11 rounded-xl border border-slate-300 px-3 text-sm"
-                    />
-                    <input
-                      value={contestForm.winner_selection_mode}
-                      onChange={(e) => setContestForm((p) => ({ ...p, winner_selection_mode: e.target.value }))}
-                      placeholder="Győztes kiválasztás módja"
-                      className="h-11 rounded-xl border border-slate-300 px-3 text-sm"
-                    />
-                    <textarea
-                      value={contestForm.participation_conditions}
-                      onChange={(e) => setContestForm((p) => ({ ...p, participation_conditions: e.target.value }))}
-                      placeholder="Részvételi feltételek (opcionális)"
-                      rows={2}
-                      className="sm:col-span-2 rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                    />
+
                     <textarea
                       value={contestForm.rules}
                       onChange={(e) => setContestForm((p) => ({ ...p, rules: e.target.value }))}
