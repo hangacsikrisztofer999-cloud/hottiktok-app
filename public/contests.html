@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Versenyek – HóTikTok</title>
+<style>
+  :root {
+    --blue: #2a7de1;
+    --blue-dark: #1c5db3;
+    --blue-light: #eaf2ff;
+    --gray-50: #f7f8fa;
+    --gray-100: #eef0f3;
+    --gray-200: #dde1e6;
+    --gray-300: #c2c9d1;
+    --gray-500: #6b7480;
+    --gray-700: #3b444d;
+    --gray-900: #1c2228;
+    --white: #ffffff;
+    --shadow-sm: 0 1px 2px rgba(28,34,40,0.06), 0 1px 3px rgba(28,34,40,0.04);
+    --shadow-md: 0 4px 10px rgba(28,34,40,0.06), 0 6px 16px rgba(28,34,40,0.08);
+    --radius: 14px;
+    --radius-sm: 10px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--gray-50);
+    color: var(--gray-900);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  .shell {
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 24px 20px 64px;
+  }
+  .top {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+  .logo {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, var(--blue), var(--blue-dark));
+    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 20px;
+    letter-spacing: -0.5px;
+    box-shadow: var(--shadow-md);
+  }
+  .breadcrumb {
+    font-size: 14px;
+    color: var(--gray-500);
+  }
+  .breadcrumb b {
+    color: var(--gray-700);
+    font-weight: 600;
+  }
+  h1 {
+    font-size: 24px;
+    margin: 0 0 4px;
+    font-weight: 700;
+    letter-spacing: -0.3px;
+  }
+  .sub {
+    color: var(--gray-500);
+    margin: 0 0 22px;
+    font-size: 15px;
+  }
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 22px;
+  }
+  .tab {
+    background: var(--white);
+    border: 1px solid var(--gray-200);
+    border-radius: var(--radius-sm);
+    padding: 12px 10px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--gray-700);
+    text-align: center;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    box-shadow: var(--shadow-sm);
+  }
+  .tab:hover { background: var(--blue-light); border-color: var(--blue); color: var(--blue-dark); }
+  .tab.active {
+    background: var(--blue);
+    border-color: var(--blue);
+    color: #fff;
+  }
+  .tab .count {
+    display: block;
+    font-size: 12px;
+    color: var(--gray-500);
+    margin-top: 4px;
+    font-weight: 500;
+  }
+  .tab.active .count { color: rgba(255,255,255,0.85); }
+  .panel {
+    display: none;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .panel.active { display: flex; }
+  .card {
+    background: var(--white);
+    border-radius: var(--radius);
+    border: 1px solid var(--gray-200);
+    box-shadow: var(--shadow-sm);
+    padding: 20px;
+    transition: box-shadow 0.2s ease;
+  }
+  .card:hover { box-shadow: var(--shadow-md); }
+  .card-top {
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+  }
+  .card-cover {
+    width: 140px;
+    height: 96px;
+    border-radius: var(--radius-sm);
+    background: var(--gray-100);
+    overflow: hidden;
+    flex-shrink: 0;
+    box-shadow: var(--shadow-sm);
+  }
+  .card-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .card-body { flex: 1; min-width: 0; }
+  .card-title {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--gray-900);
+    letter-spacing: -0.2px;
+  }
+  .card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    margin: 6px 0 10px;
+    font-size: 13.5px;
+    color: var(--gray-500);
+    align-items: center;
+  }
+  .meta-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .meta-item .dot {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--gray-300);
+    display: inline-block;
+  }
+  .tag {
+    display: inline-block;
+    background: var(--blue-light);
+    color: var(--blue-dark);
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+  .badge {
+    background: var(--gray-100);
+    color: var(--gray-700);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--gray-200);
+  }
+  .countdown {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    color: var(--gray-700);
+  }
+  .cta {
+    margin-top: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--blue);
+    color: #fff;
+    border: none;
+    padding: 10px 16px;
+    border-radius: var(--radius-sm);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease, transform 0.1s ease;
+    box-shadow: var(--shadow-sm);
+    text-decoration: none;
+  }
+  .cta:hover { background: var(--blue-dark); }
+  .cta:active { transform: translateY(1px); }
+  .cta.ghost {
+    background: var(--gray-100);
+    color: var(--gray-700);
+    border: 1px solid var(--gray-200);
+  }
+  .cta.ghost:hover { background: var(--gray-200); }
+  .cta.small {
+    padding: 6px 12px;
+    font-size: 13px;
+  }
+  .rewards {
+    margin-top: 12px;
+    background: var(--gray-50);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--gray-200);
+    padding: 12px 14px;
+  }
+  .rewards-title {
+    margin: 0 0 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--gray-500);
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+  }
+  .reward-row {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding: 6px 0;
+    font-size: 14px;
+    color: var(--gray-700);
+  }
+  .reward-place {
+    font-weight: 700;
+    color: var(--blue-dark);
+    width: 90px;
+    flex-shrink: 0;
+  }
+  .reward-hocoins {
+    color: var(--blue);
+    font-weight: 700;
+    margin-left: auto;
+  }
+  .empty {
+    text-align: center;
+    padding: 40px 20px;
+    color: var(--gray-500);
+    background: var(--white);
+    border-radius: var(--radius);
+    border: 1px dashed var(--gray-200);
+  }
+  .empty strong { display: block; color: var(--gray-700); margin-bottom: 6px; }
+  .footer-utils {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 6px;
+    font-size: 14px;
+    color: var(--gray-500);
+  }
+  .enroll-badge {
+    font-size: 13px;
+    color: var(--gray-500);
+  }
+  .enroll-badge b { color: var(--gray-700); }
+  .details-row {
+    font-size: 14px;
+    color: var(--gray-700);
+    margin: 6px 0;
+  }
+  .details-row b { color: var(--gray-900); font-weight: 600; }
+  .rules {
+    background: var(--gray-50);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--gray-200);
+    padding: 12px 14px;
+    font-size: 14px;
+    color: var(--gray-700);
+    white-space: pre-wrap;
+    margin-top: 8px;
+  }
+  .back {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    color: var(--gray-500);
+    text-decoration: none;
+    margin-bottom: 18px;
+  }
+  .back:hover { color: var(--blue-dark); }
+  .back b { color: var(--gray-700); font-weight: 600; }
+  .toast {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--gray-900);
+    color: #fff;
+    padding: 12px 20px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 500;
+    box-shadow: var(--shadow-md);
+    opacity: 0;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    pointer-events: none;
+    z-index: 50;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(-4px); }
+  .toast.error { background: #b3261e; }
+  .prev-winners-card {
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--gray-100);
+  }
+  .prev-winners-card:last-child { border-bottom: none; }
+  .prev-avatar {
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    background: var(--blue-light);
+    overflow: hidden;
+    flex-shrink: 0;
+    box-shadow: var(--shadow-sm);
+  }
+  .prev-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .prev-body { flex: 1; min-width: 0; }
+  .prev-row { display: flex; align-items: baseline; gap: 8px; }
+  .prev-name { font-weight: 700; color: var(--gray-900); font-size: 14.5px; }
+  .prev-place { font-size: 12.5px; color: var(--blue-dark); font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; }
+  .prev-contest { font-size: 13px; color: var(--gray-500); margin-top: 2px; }
+  .action-row {
+    display: flex;
+    gap: 10px;
+    margin-top: 12px;
+    flex-wrap: wrap;
+  }
+  .note {
+    font-size: 12.5px;
+    color: var(--gray-500);
+    margin: 6px 0 0;
+  }
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .section-head h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--gray-900);
+  }
+  .search-wrap {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 18px;
+  }
+  .search-box {
+    flex: 1;
+    border: 1px solid var(--gray-200);
+    border-radius: var(--radius-sm);
+    padding: 10px 14px;
+    font-size: 14px;
+    background: var(--white);
+    color: var(--gray-900);
+    outline: none;
+    box-shadow: var(--shadow-sm);
+    transition: border-color 0.15s ease;
+  }
+  .search-box:focus { border-color: var(--blue); }
+  .search-box::placeholder { color: var(--gray-300); }
+  .hint {
+    font-size: 13px;
+    color: var(--gray-500);
+    margin: 4px 0 0;
+  }
+  @media (max-width: 680px) {
+    .tabs { grid-template-columns: repeat(2, 1fr); }
+    .card-top { flex-direction: column; }
+    .card-cover { width: 100%; height: 160px; }
+    .shell { padding: 16px 14px 48px; }
+    .action-row { flex-direction: column; }
+    .cta { width: 100%; justify-content: center; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="top">
+    <div class="logo">H</div>
+    <div class="breadcrumb"><b>HóTikTok</b> · Versenyek</div>
+  </div>
+  <h1>Versenyek</h1>
+  <p class="sub">Jelentkezz be aktuális és lezárult versenyekre, és nézd meg a korábbi nyerteseket.</p>
+
+  <div class="tabs" id="tabs">
+    <div class="tab active" data-tab="live">Aktuális<div class="count">0</div></div>
+    <div class="tab" data-tab="soon">Hamarosan<div class="count">0</div></div>
+    <div class="tab" data-tab="closed">Lezárult<div class="count">0</div></div>
+    <div class="tab" data-tab="winners">Korábbi nyertesek<div class="count">0</div></div>
+  </div>
+
+  <div class="panel active" id="panel-live">
+    <div class="search-wrap" id="search-live">
+      <input class="search-box" type="search" placeholder="Keress azonosító vagy felhasználónév szerint…" />
+      <button class="cta ghost small" type="button">Keresés</button>
+    </div>
+    <div id="live-results"></div>
+  </div>
+
+  <div class="panel" id="panel-soon">
+    <div id="soon-results"></div>
+  </div>
+
+  <div class="panel" id="panel-closed">
+    <div id="closed-results"></div>
+  </div>
+
+  <div class="panel" id="panel-winners">
+    <div id="winners-results"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  const API_BASE = '';
+  let authUser = null;
+  let loadedTabs = { live: false, soon: false, closed: false, winners: false };
+  let liveContestIds = [];
+  let soonContestIds = [];
+  let closedContestIds = [];
+
+  function showToast(msg, isError) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.toggle('error', !!isError);
+    el.classList.add('show');
+    clearTimeout(el._timer);
+    el._timer = setTimeout(function () { el.classList.remove('show'); }, 3200);
+  }
+
+  function iso() { return new Date().toISOString(); }
+
+  function parseISO(value) {
+    if (!value) return null;
+    const d = new Date(value);
+    return d && !isNaN(d.getTime()) ? d : null;
+  }
+
+  function countdownValue(endISO) {
+    const end = parseISO(endISO);
+    if (!end) return '—';
+    const now = Date.now();
+    const diff = Math.max(0, end.getTime() - now);
+    const days = Math.floor(diff / 86400000);
+    const hours = Math.floor((diff % 86400000) / 3600000);
+    const minutes = Math.floor((diff % 3600000) / 60000);
+    const seconds = Math.floor((diff % 60000) / 1000);
+    if (days > 0) return days + ' nap ' + hours + ' ó ' + minutes + ' p ' + seconds + ' mp';
+    if (hours > 0) return hours + ' ó ' + minutes + ' p ' + seconds + ' mp';
+    if (minutes > 0) return minutes + ' p ' + seconds + ' mp';
+    return seconds + ' mp';
+  }
+
+  function escapeHTML(value) {
+    if (value == null) return '';
+    return String(value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function userLink(user) {
+    if (!user) return '';
+    const name = user.username || '';
+    const avatar = user.avatar_url || '';
+    const id = user.id || '';
+    const safeName = escapeHTML(name);
+    const avatarHTML = avatar
+      ? '<img src="' + escapeHTML(avatar) + '" alt="" class="prev-avatar" style="width:46px;height:46px;border-radius:50%;object-fit:cover;display:block;" />'
+      : '<div class="prev-avatar" style="width:46px;height:46px;border-radius:50%;background:var(--blue-light);display:flex;align-items:center;justify-content:center;color:var(--blue-dark);font-weight:700;font-size:18px;">' + escapeHTML(name.charAt(0).toUpperCase()) + '</div>';
+    return avatarHTML + '<div class="prev-body"><div class="prev-row"><span class="prev-place">' + (user.place ? escapeHTML(String(user.place)) + '. hely' : '') + '</span><span class="prev-name">' + safeName + '</span></div><div class="prev-contest">' + (user.contest_title ? escapeHTML(user.contest_title) : '') + '</div></div>';
+  }
+
+  function contestTag(status) {
+    if (status === 'live') return '<span class="badge">Éppen tart</div>';
+    if (status === 'scheduled') return '<span class="badge">Hamarosan</div>';
+    if (status === 'draft' || status === 'enrollment_closed') return '<span class="badge">Jelentkezés lezárult</div>';
+    if (status === 'paused') return '<span class="badge">Szünet</div>';
+    if (status === 'closed') return '<span class="badge">Lezárult</div>';
+    if (status === 'archived') return '<span class="badge">Archivált</div>';
+    return '';
+  }
+
+  function timeLabel(isoValue) {
+    const d = parseISO(isoValue);
+    if (!d) return '—';
+    return d.toLocaleString('hu-HU', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      timeZone: 'Europe/Budapest'
+    });
+  }
+
+  function attachTabHandlers() {
+    document.getElementById('tabs').addEventListener('click', function (e) {
+      const tab = e.target.closest('.tab');
+      if (!tab) return;
+      const target = tab.dataset.tab;
+      if (!target) return;
+      document.querySelectorAll('.tab').forEach(function (t) { t.classList.remove('active'); });
+      tab.classList.add('active');
+      document.querySelectorAll('.panel').forEach(function (p) { p.classList.remove('active'); });
+      const panel = document.getElementById('panel-' + target);
+      if (panel) panel.classList.add('active');
+      if (target === 'winners') { renderWinners(); }
+      else if (target === 'live') { renderSearchable('live'); }
+      else if (target === 'soon') { renderSoon(); }
+      else if (target === 'closed') { renderClosed(); }
+    });
+  }
+
+  function clearContainer(id) {
+    const c = document.getElementById(id);
+    if (c) c.innerHTML = '';
+    return c;
+  }
+
+  function bindSearch() {
+    const box = document.querySelector('#search-live .search-box');
+    const btn = document.querySelector('#search-live .cta.ghost.small');
+    if (box && btn) {
+      btn.addEventListener('click', function () { performLiveSearch(box.value); });
+      box.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { performLiveSearch(box.value); }
+      });
+    }
+  }
+
+  function performLiveSearch(q) {
+    const query = (q || '').trim();
+    const container = document.getElementById('live-results');
+    if (!container) return;
+    if (!query) {
+      container.innerHTML = '';
+      renderLiveList(liveContestIds);
+      return;
+    }
+    if (authUser) {
+      fetch(API_BASE + '/contests/' + q + '/enrollments?q=' + encodeURIComponent(query), {
+        method: 'GET',
+        headers: { 'Accept': 'application/json' }
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (rows) {
+          if (!rows || !rows.length) {
+            container.innerHTML = '<div class="empty"><strong>Nem találtam semmit</strong>A keresés nem adott eredményt.</div>';
+            return;
+          }
+          container.innerHTML = rows.map(function (row) {
+            return '<div class="card"><div class="card-top"><div class="card-body"><div class="card-title">' + (row.username ? escapeHTML(row.username) : 'Ismeretlen') + '</div><div class="card-meta"><span class="meta-item"><span class="dot"></span>Jelentkezve: ' + timeLabel(row.enrolled_at) + '</span></div></div></div></div>';
+          }).join('');
+        })
+        .catch(function () {
+          container.innerHTML = '<div class="empty"><strong>Hiba</strong>A jelentkezések betöltése sikertelen.</div>';
+        });
+    } else {
+      container.innerHTML = '<div class="empty"><strong>Jelentkezz be</strong>A jelentkezések kereséséhez be kell jelentkezned.</div>';
+    }
+  }
+
+  function renderSearchable(tab) {
+    const container = document.getElementById('live-results');
+    if (!container) return;
+    container.innerHTML = '<div class="empty"><strong>Betöltés…</strong><span class="hint">A versenyek megjelenítése…</span></div>';
+    renderLiveList(liveContestIds);
+  }
+
+  function renderLiveList(ids) {
+    const container = document.getElementById('live-results');
+    if (!container) return;
+    container.innerHTML = '';
+    if (!ids || !ids.length) {
+      container.innerHTML = '<div class="empty"><strong>Nincs aktuális verseny</strong>Még nincs futó verseny.</div>';
+      return;
+    }
+    let rendered = 0;
+    ids.forEach(function (id) {
+      fetch(API_BASE + '/contests/' + id + '/status')
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (data && data.ok && data.contest) {
+            const card = buildContestCard(data.contest, data.contest.enrolled);
+            container.innerHTML += card;
+            rendered++;
+          }
+          if (rendered === ids.length && !container.children.length) {
+            container.innerHTML = '<div class="empty"><strong>Nincs megjeleníthető verseny</strong></div>';
+          }
+        })
+        .catch(function () {
+          rendered++;
+        });
+    });
+  }
+
+  function buildContestCard(c, enrolled) {
+    const cover = c.cover_url ? '<img src="' + escapeHTML(c.cover_url) + '" alt="" />' : '<div style="width:100%;height:100%;background:var(--gray-100);display:flex;align-items:center;justify-content:center;color:var(--gray-300);font-size:36px;font-weight:700;">V</div>';
+    const tag = contestTag(c.status);
+    const startDate = c.start_time ? timeLabel(c.start_time) : '—';
+    const endDate = c.end_time ? timeLabel(c.end_time) : '—';
+    const enrollStart = c.enrollment_start ? timeLabel(c.enrollment_start) : '—';
+    const enrollDeadline = c.enrollment_deadline ? timeLabel(c.enrollment_deadline) : '—';
+    const enrolledAt = enrolled ? '<span class="enroll-badge"><b>Jelentkezésed van.</b></span>' : '';
+    const maxParticipants = c.max_participants != null ? '<span class="meta-item"><span class="dot"></span>Max. jelentkezők: <b>' + escapeHTML(String(c.max_participants)) + '</b></span>' : '';
+    const enrolledCount = c.enrolled_count != null ? '<span class="meta-item"><span class="dot"></span>Jelentkezők: <b>' + escapeHTML(String(c.enrolled_count)) + '</b></span>' : '';
+    const canEnroll = c.status === 'live' || c.status === 'scheduled';
+    const countdown = (c.status === 'scheduled' || c.status === 'live') && c.enrollment_deadline ? '<span class="meta-item countdown"><span class="dot"></span>Hátralévő idő: <b>' + countdownValue(c.enrollment_deadline) + '</b></span>' : '';
+
+    let rewardsHTML = '';
+    if (c.rewards && c.rewards.length) {
+      rewardsHTML = '<div class="rewards"><div class="rewards-title">Nyeremény</button><ul>' + c.rewards.map(function (r) {
+        const place = r.place != null ? '#' + escapeHTML(String(r.place)) : '—';
+        const hocoins = r.hocoins != null ? '<span class="reward-hocoins">' + escapeHTML(String(r.hocoins)) + ' HóCoin</span>' : '';
+        const title = r.title ? escapeHTML(r.title) : '';
+        const desc = r.description ? ' – ' + escapeHTML(r.description) : '';
+        return '<li class="reward-row"><span class="reward-place">' + place + '</span><span>' + title + desc + '</span>' + hocoins + '</li>';
+      }).join('') + '</ul></div>';
+    }
+
+    let actionHTML = '';
+    if (canEnroll) {
+      actionHTML = '<div class="action-row"><button class="cta" type="button" data-action="enroll" data-id="' + escapeHTML(c.id) + '">Jelentkezz</button></div>';
+      if (enrolledAt) actionHTML = enrolledAt;
+    } else {
+      actionHTML = '<div class="action-row"><span class="note">' + (c.status === 'closed' ? 'A verseny lezárult.' : c.status === 'draft' ? 'A verseny még szerkesztés alatt áll.' : 'A jelentkezési határidő elmúlt.') + '</span></div>';
+    }
+
+    return '<div class="card"><div class="card-top"><div class="card-cover">' + cover + '</div><div class="card-body"><div class="card-title">' + escapeHTML(c.title) + '</div><div class="card-meta"><span class="tag">' + escapeHTML(c.category || 'Nincs kategória') + '</span>' + tag + maxParticipants + enrolledCount + '<span class="meta-item"><span class="dot"></span>Jelentkezés: ' + enrollStart + ' – ' + enrollDeadline + '</span><span class="meta-item"><span class="dot"></span>Verseny: ' + startDate + ' – ' + endDate + '</span>' + countdown + '</div></div></div>' + rewardsHTML + '<div class="details-row"><b>Leírás:</b> ' + (c.description ? escapeHTML(c.description) : 'Nincs leírás.') + '</div>' + actionHTML + '<div class="rules"><b>Szabályzat:</b><br />' + (c.rules ? escapeHTML(c.rules) : 'Nincs szabályzat.') + '</div><div class="details-row"><b>Részvételi feltételek:</b> ' + (c.participation_conditions ? escapeHTML(c.participation_conditions) : 'Nincs feltétel.') + '</div><div class="details-row"><b>Győztes kiválasztás:</b> ' + (c.winner_selection_mode ? escapeHTML(c.winner_selection_mode) : '—') + '</div></div>';
+  }
+
+  function renderSoon() {
+    const container = document.getElementById('soon-results');
+    if (!container) return;
+    container.innerHTML = '<div class="empty"><strong>Betöltés…</strong><span class="hint">A hamarosan induló versenyek megjelenítése…</span></div>';
+    fetch(API_BASE + '/contests/scheduled')
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        const rows = data && data.rows ? data.rows : [];
+        if (!rows.length) {
+          container.innerHTML = '<div class="empty"><strong>Nincs hamarosan induló verseny</strong></div>';
+          return;
+        }
+        let rendered = 0;
+        rows.forEach(function (c) {
+          const card = buildContestCard(c, false);
+          container.innerHTML += card;
+          rendered++;
+        });
+        if (!rendered) container.innerHTML = '<div class="empty"><strong>Nincs hamarosan induló verseny</strong></div>';
+      })
+      .catch(function () {
+        container.innerHTML = '<div class="empty"><strong>Hiba</strong>A versenyek betöltése sikertelen.</div>';
+      });
+  }
+
+  function renderClosed() {
+    const container = document.getElementById('closed-results');
+    if (!container) return;
+    container.innerHTML = '<div class="empty"><strong>Betöltés…</strong><span class="hint">A lezárult versenyek megjelenítése…</span></div>';
+    fetch(API_BASE + '/contests/closed')
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        const rows = data && data.rows ? data.rows : [];
+        if (!rows.length) {
+          container.innerHTML = '<div class="empty"><strong>Nincs lezárult verseny</strong></div>';
+          return;
+        }
+        let rendered = 0;
+        rows.forEach(function (c) {
+          const card = buildContestCard(c, false);
+          container.innerHTML += card;
+          rendered++;
+        });
+        if (!rendered) container.innerHTML = '<div class="empty"><strong>Nincs lezárult verseny</strong></div>';
+      })
+      .catch(function () {
+        container.innerHTML = '<div class="empty"><strong>Hiba</strong>A versenyek betöltése sikertelen.</div>';
+      });
+  }
+
+  function renderWinners() {
+    const container = document.getElementById('winners-results');
+    if (!container) return;
+    container.innerHTML = '<div class="empty"><strong>Betöltés…</strong><span class="hint">A korábbi nyertesek megjelenítése…</span></div>';
+    fetch(API_BASE + '/contests/previous-winners')
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        const rows = data && data.rows ? data.rows : [];
+        if (!rows.length) {
+          container.innerHTML = '<div class="empty"><strong>Nincs korábbi nyertes</strong></div>';
+          return;
+        }
+        container.innerHTML = rows.map(function (w) {
+          return '<div class="prev-winners-card">' + userLink({
+            username: w.username || '',
+            avatar_url: w.avatar_url || '',
+            place: w.place,
+            contest_title: w.title || '',
+            id: w.user_id || ''
+          }) + '</div>';
+        }).join('');
+      })
+      .catch(function () {
+        container.innerHTML = '<div class="empty"><strong>Hiba</strong>A nyertesek betöltése sikertelen.</div>';
+      });
+  }
+
+  function startTimer() {
+    setInterval(function () {
+      const countdowns = document.querySelectorAll('.countdown b');
+      if (!countdowns.length) return;
+      const now = Date.now();
+      countdowns.forEach(function (b) {
+        const parent = b.closest('.meta-item');
+        if (!parent) return;
+        const deadlineText = parent.getAttribute('data-deadline');
+        if (!deadlineText) return;
+        const deadline = parseISO(deadlineText);
+        if (!deadline) return;
+        const diff = Math.max(0, deadline.getTime() - now);
+        const days = Math.floor(diff / 86400000);
+        const hours = Math.floor((diff % 86400000) / 3600000);
+        const minutes = Math.floor((diff % 3600000) / 60000);
+        const seconds = Math.floor((diff % 60000) / 1000);
+        if (days > 0) b.textContent = days + ' nap ' + hours + ' ó ' + minutes + ' p ' + seconds + ' mp';
+        else if (hours > 0) b.textContent = hours + ' ó ' + minutes + ' p ' + seconds + ' mp';
+        else if (minutes > 0) b.textContent = minutes + ' p ' + seconds + ' mp';
+        else b.textContent = seconds + ' mp';
+      });
+    }, 1000);
+  }
+
+  function loadAuthUser() {
+    return fetch(API_BASE + '/auth/user', {
+      method: 'GET',
+      headers: { 'Accept': 'application/json' }
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (data && data.ok && data.user) {
+          authUser = data.user;
+        }
+        return data;
+      })
+      .catch(function () {
+        authUser = null;
+      });
+  }
+
+  function loadTabs() {
+    const container = document.getElementById('live-results');
+    if (!container) return;
+    container.innerHTML = '<div class="empty"><strong>Betöltés…</strong><span class="hint">Az aktuális versenyek megjelenítése…</span></div>';
+    Promise.all([
+      loadAuthUser(),
+      fetch(API_BASE + '/contests')
+        .then(function (r) { return r.json(); })
+        .then(function (contests) {
+          if (!contests || !contests.length) {
+            container.innerHTML = '<div class="empty"><strong>Nincs aktuális verseny</strong></div>';
+            return;
+          }
+          liveContestIds = contests
+            .filter(function (c) { return c.status === 'live' || c.status === 'scheduled'; })
+            .map(function (c) { return c.id; });
+          soonContestIds = contests
+            .filter(function (c) { return c.status === 'scheduled'; })
+            .map(function (c) { return c.id; });
+          closedContestIds = contests
+            .filter(function (c) { return c.status === 'closed' || c.status === 'archived'; })
+            .map(function (c) { return c.id; });
+        }),
+      fetch(API_BASE + '/contests/previous-winners')
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          const winners = (data && data.rows) ? data.rows : [];
+          const panel = document.getElementById('panel-winners');
+          const countEl = panel ? panel.querySelector('.tab[data-tab="winners"] .count') : null;
+          if (countEl) countEl.textContent = String(winners.length);
+        }),
+      fetch(API_BASE + '/contests/scheduled')
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          const rows = (data && data.rows) ? data.rows : [];
+          const panel = document.getElementById('panel-soon');
+          const countEl = panel ? panel.querySelector('.tab[data-tab="soon"] .count') : null;
+          if (countEl) countEl.textContent = String(rows.length);
+        }),
+      fetch(API_BASE + '/contests/closed')
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          const rows = (data && data.rows) ? data.rows : [];
+          const panel = document.getElementById('panel-closed');
+          const countEl = panel ? panel.querySelector('.tab[data-tab="closed"] .count') : null;
+          if (countEl) countEl.textContent = String(rows.length);
+        })
+    ]).then(function () {
+      const liveCountEl = document.querySelector('.tab[data-tab="live"] .count');
+      if (liveCountEl) liveCountEl.textContent = String(liveContestIds.length);
+      if (liveContestIds.length) {
+        renderLiveList(liveContestIds);
+      } else {
+        container.innerHTML = '<div class="empty"><strong>Nincs aktuális verseny</strong></div>';
+      }
+      bindSearch();
+      attachTabHandlers();
+      startTimer();
+    }).catch(function () {
+      container.innerHTML = '<div class="empty"><strong>Hiba</strong>Az oldal betöltése sikertelen.</div>';
+    });
+  }
+
+  function setupEnrollButtons() {
+    document.body.addEventListener('click', function (e) {
+      const btn = e.target.closest('[data-action="enroll"]');
+      if (!btn) return;
+      e.preventDefault();
+      const id = btn.getAttribute('data-id');
+      if (!id) return;
+      if (!authUser) {
+        showToast('Jelentkezéshez be kell jelentkezned.', true);
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = 'Jelentkezés…';
+      fetch(API_BASE + '/contests/enroll', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ contestId: id })
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (data && data.ok) {
+            showToast('Sikeres jelentkezés! A versenybe beléptetésed megtörtént.');
+            setTimeout(function () { location.reload(); }, 600);
+            return;
+          }
+          if (data && data.error === 'Már jelentkezett ehhez a versenyhez.') {
+            showToast('Már jelentkezésed van ehhez a versenyhez.');
+            return;
+          }
+          showToast('A jelentkezés sikertelen: ' + (data && data.error ? data.error : 'ismeretlen hiba'), true);
+        })
+        .catch(function () {
+          showToast('A jelentkezés sikertelen.', true);
+        })
+        .finally(function () {
+          btn.disabled = false;
+          btn.textContent = 'Jelentkezz';
+        });
+    });
+  }
+
+  loadTabs().finally(function () {
+    setupEnrollButtons();
+  });
+})();
+</script>
+</body>
+</html>

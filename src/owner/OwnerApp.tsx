@@ -19,6 +19,7 @@ import {
   ShieldCheck,
   Snowflake,
   Sparkles,
+  Trophy,
   UploadCloud,
   UserRound,
   Users,
@@ -41,7 +42,8 @@ type Section =
   | 'coins'
   | 'coinEarning'
   | 'ownerCode'
-  | 'newyear';
+  | 'newyear'
+  | 'contests';
 
 interface VersionItem {
   id: string;
@@ -79,6 +81,7 @@ const SECTIONS: { id: Section; label: string; icon: typeof LayoutDashboard }[] =
   { id: 'coinEarning', label: 'HóCoin nyerés', icon: Gift },
   { id: 'ownerCode', label: 'Tulajdonos belépőkód', icon: KeyRound },
   { id: 'newyear', label: 'Szilveszteri téma', icon: Sparkles },
+  { id: 'contests', label: 'Versenyek', icon: Trophy },
 ];
 
 const FONT_OPTIONS = ['Outfit', 'Plus Jakarta Sans', 'system-ui', 'Georgia', 'Trebuchet MS'];
@@ -130,6 +133,38 @@ export function OwnerApp() {
   const [coinEarn, setCoinEarn] = useState({ enabled: true, dailyGift: true, tasks: true, activeMenu: 'both' });
   const [coinEarnBusy, setCoinEarnBusy] = useState(false);
   const [coinEarnMsg, setCoinEarnMsg] = useState('');
+
+  // Versenyek
+  interface ContestItem {
+    id: string;
+    title: string;
+    description?: string;
+    category?: string;
+    status?: string;
+    start_time?: string;
+    end_time?: string;
+    enrollment_start?: string;
+    enrollment_deadline?: string;
+    max_participants?: number;
+    created_at?: string;
+  }
+  const [contests, setContests] = useState<ContestItem[]>([]);
+  const [contestsLoading, setContestsLoading] = useState(false);
+  const [contestForm, setContestForm] = useState({
+    title: '',
+    description: '',
+    category: '',
+    enrollment_start: '',
+    enrollment_deadline: '',
+    start: '',
+    end: '',
+    max_participants: '',
+    participation_conditions: '',
+    rules: '',
+    winner_selection_mode: '',
+  });
+  const [contestBusy, setContestBusy] = useState(false);
+  const [contestMsg, setContestMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
 
   // Coin átutalás
   interface CoinUser {
@@ -260,10 +295,23 @@ export function OwnerApp() {
     }
   };
 
+  const loadContests = useCallback(async () => {
+    setContestsLoading(true);
+    try {
+      const res = await apiFetch<{ ok: true; rows: ContestItem[] }>('/api/contests/all');
+      setContests(res.rows ?? []);
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'A versenyek betöltése nem sikerült.');
+    } finally {
+      setContestsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (section === 'ownerCode') void loadOwnerCode();
     if (section === 'coinEarning') void loadCoinEarning();
-  }, [section, loadOwnerCode, loadCoinEarning]);
+    if (section === 'contests') void loadContests();
+  }, [section, loadOwnerCode, loadCoinEarning, loadContests]);
 
   const searchCoinUsers = useCallback(async () => {
     const q = coinSearch.trim();
@@ -1859,6 +1907,244 @@ export function OwnerApp() {
                     Az átutalás azonnal jóváírásra kerül a felhasználó egyenlegén. Negatív összeggel levonás is
                     végezhető. A tranzakció naplózásra kerül.
                   </p>
+                </div>
+              </div>
+            )}
+
+            {section === 'contests' && (
+              <div className="space-y-5">
+                <div className="rounded-2xl border border-sky-200 bg-white p-5">
+                  <h2 className="font-display text-lg font-bold">Új verseny létrehozása</h2>
+                  <p className="mt-1 text-sm text-slate-500">
+                    A verseny adatai adatbázisba mentésre kerülnek. Csak tulajdonos hozhat létre versenyt.
+                  </p>
+                  {contestMsg && (
+                    <div
+                      className={`mt-3 rounded-xl border px-3 py-2 text-sm ${
+                        contestMsg.kind === 'ok'
+                          ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                          : 'border-rose-300 bg-rose-50 text-rose-800'
+                      }`}
+                    >
+                      {contestMsg.text}
+                    </div>
+                  )}
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      setContestBusy(true);
+                      setContestMsg(null);
+                      try {
+                        const body = {
+                          title: contestForm.title.trim(),
+                          description: contestForm.description.trim(),
+                          category: contestForm.category.trim(),
+                          enrollment_start: contestForm.enrollment_start,
+                          enrollment_deadline: contestForm.enrollment_deadline,
+                          start: contestForm.start,
+                          end: contestForm.end,
+                          max_participants: contestForm.max_participants ? Number(contestForm.max_participants) : undefined,
+                          participation_conditions: contestForm.participation_conditions.trim(),
+                          rules: contestForm.rules.trim(),
+                          winner_selection_mode: contestForm.winner_selection_mode.trim(),
+                        };
+                        const res = await apiFetch<{ ok: true; contestId: string }>('/api/contests/create', {
+                          method: 'POST',
+                          body: JSON.stringify(body),
+                        });
+                        setContestMsg({ kind: 'ok', text: `Verseny létrehozva (ID: ${res.contestId}).` });
+                        setContestForm({
+                          title: '',
+                          description: '',
+                          category: '',
+                          enrollment_start: '',
+                          enrollment_deadline: '',
+                          start: '',
+                          end: '',
+                          max_participants: '',
+                          participation_conditions: '',
+                          rules: '',
+                          winner_selection_mode: '',
+                        });
+                        await loadContests();
+                      } catch (err) {
+                        setContestMsg({ kind: 'error', text: err instanceof Error ? err.message : 'Létrehozás sikertelen.' });
+                      } finally {
+                        setContestBusy(false);
+                      }
+                    }}
+                    className="mt-4 grid gap-3 sm:grid-cols-2"
+                  >
+                    <input
+                      value={contestForm.title}
+                      onChange={(e) => setContestForm((p) => ({ ...p, title: e.target.value }))}
+                      placeholder="Verseny címe"
+                      required
+                      className="h-11 rounded-xl border border-slate-300 px-3 text-sm"
+                    />
+                    <input
+                      value={contestForm.category}
+                      onChange={(e) => setContestForm((p) => ({ ...p, category: e.target.value }))}
+                      placeholder="Kategória"
+                      required
+                      className="h-11 rounded-xl border border-slate-300 px-3 text-sm"
+                    />
+                    <textarea
+                      value={contestForm.description}
+                      onChange={(e) => setContestForm((p) => ({ ...p, description: e.target.value }))}
+                      placeholder="Leírás"
+                      required
+                      rows={2}
+                      className="sm:col-span-2 rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                    />
+                    <label className="text-xs font-semibold text-slate-600">
+                      Jelentkezés kezdete
+                      <input
+                        type="datetime-local"
+                        value={contestForm.enrollment_start}
+                        onChange={(e) => setContestForm((p) => ({ ...p, enrollment_start: e.target.value }))}
+                        required
+                        className="mt-1 h-11 w-full rounded-xl border border-slate-300 px-3 text-sm"
+                      />
+                    </label>
+                    <label className="text-xs font-semibold text-slate-600">
+                      Jelentkezési határidő
+                      <input
+                        type="datetime-local"
+                        value={contestForm.enrollment_deadline}
+                        onChange={(e) => setContestForm((p) => ({ ...p, enrollment_deadline: e.target.value }))}
+                        required
+                        className="mt-1 h-11 w-full rounded-xl border border-slate-300 px-3 text-sm"
+                      />
+                    </label>
+                    <label className="text-xs font-semibold text-slate-600">
+                      Verseny kezdete
+                      <input
+                        type="datetime-local"
+                        value={contestForm.start}
+                        onChange={(e) => setContestForm((p) => ({ ...p, start: e.target.value }))}
+                        required
+                        className="mt-1 h-11 w-full rounded-xl border border-slate-300 px-3 text-sm"
+                      />
+                    </label>
+                    <label className="text-xs font-semibold text-slate-600">
+                      Verseny vége
+                      <input
+                        type="datetime-local"
+                        value={contestForm.end}
+                        onChange={(e) => setContestForm((p) => ({ ...p, end: e.target.value }))}
+                        required
+                        className="mt-1 h-11 w-full rounded-xl border border-slate-300 px-3 text-sm"
+                      />
+                    </label>
+                    <input
+                      value={contestForm.max_participants}
+                      onChange={(e) => setContestForm((p) => ({ ...p, max_participants: e.target.value }))}
+                      placeholder="Max. résztvevő (opcionális)"
+                      type="number"
+                      min={1}
+                      className="h-11 rounded-xl border border-slate-300 px-3 text-sm"
+                    />
+                    <input
+                      value={contestForm.winner_selection_mode}
+                      onChange={(e) => setContestForm((p) => ({ ...p, winner_selection_mode: e.target.value }))}
+                      placeholder="Győztes kiválasztás módja"
+                      className="h-11 rounded-xl border border-slate-300 px-3 text-sm"
+                    />
+                    <textarea
+                      value={contestForm.participation_conditions}
+                      onChange={(e) => setContestForm((p) => ({ ...p, participation_conditions: e.target.value }))}
+                      placeholder="Részvételi feltételek (opcionális)"
+                      rows={2}
+                      className="sm:col-span-2 rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                    />
+                    <textarea
+                      value={contestForm.rules}
+                      onChange={(e) => setContestForm((p) => ({ ...p, rules: e.target.value }))}
+                      placeholder="Szabályzat (opcionális)"
+                      rows={2}
+                      className="sm:col-span-2 rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                    />
+                    <button
+                      type="submit"
+                      disabled={contestBusy}
+                      className="sm:col-span-2 flex h-11 items-center justify-center gap-2 rounded-xl bg-sky-500 text-sm font-bold text-white disabled:opacity-50"
+                    >
+                      <Trophy className="h-4 w-4" /> Verseny létrehozása
+                    </button>
+                  </form>
+                </div>
+
+                <div className="rounded-2xl border border-sky-200 bg-white p-5">
+                  <div className="flex items-center justify-between gap-3">
+                    <h2 className="font-display text-lg font-bold">Meglévő versenyek</h2>
+                    <button
+                      type="button"
+                      onClick={() => void loadContests()}
+                      className="rounded-xl border border-sky-300 px-3 py-1.5 text-xs font-semibold text-sky-700 hover:bg-sky-50"
+                    >
+                      Frissítés
+                    </button>
+                  </div>
+                  {contestsLoading ? (
+                    <p className="mt-3 text-sm text-slate-500">Betöltés...</p>
+                  ) : contests.length === 0 ? (
+                    <p className="mt-3 text-sm text-slate-500">Még nincs létrehozott verseny.</p>
+                  ) : (
+                    <ul className="mt-3 space-y-2">
+                      {contests.map((c) => (
+                        <li key={c.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                              <p className="font-semibold text-slate-900">{c.title}</p>
+                              <p className="text-xs text-slate-500">
+                                {c.category ?? 'Nincs kategória'} · Státusz: {c.status ?? '—'}
+                              </p>
+                              {c.start_time && c.end_time && (
+                                <p className="text-xs text-slate-500">
+                                  Verseny: {new Date(c.start_time).toLocaleString('hu-HU')} –{' '}
+                                  {new Date(c.end_time).toLocaleString('hu-HU')}
+                                </p>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    await apiFetch(`/api/contests/${c.id}/toggle`, { method: 'POST' });
+                                    await loadContests();
+                                    notify('ok', 'Állapot frissítve.');
+                                  } catch (err) {
+                                    notify('error', err instanceof Error ? err.message : 'Művelet sikertelen.');
+                                  }
+                                }}
+                                className="rounded-lg border border-sky-300 px-2.5 py-1 text-xs font-semibold text-sky-700 hover:bg-sky-50"
+                              >
+                                Állapot váltás
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  if (!window.confirm('Biztosan törlöd ezt a versenyt?')) return;
+                                  try {
+                                    await apiFetch(`/api/contests/${c.id}/revoke`, { method: 'POST' });
+                                    await loadContests();
+                                    notify('ok', 'Verseny törölve.');
+                                  } catch (err) {
+                                    notify('error', err instanceof Error ? err.message : 'Törlés sikertelen.');
+                                  }
+                                }}
+                                className="rounded-lg border border-rose-300 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                              >
+                                Törlés
+                              </button>
+                            </div>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               </div>
             )}
