@@ -103,6 +103,13 @@ function makeLayerbaseDb(connStr: string) {
     connectionTimeoutMillis: 10000,
   });
   function convertPlaceholders(sql: string) {
+    // SQLite -> Postgres compatibility
+    sql = sql.replace(/INSERT\s+OR\s+IGNORE\s+INTO/gi, 'INSERT INTO');
+    // Add ON CONFLICT DO NOTHING for INSERT statements that lack it
+    if (/INSERT\s+INTO/i.test(sql) && !/ON\s+CONFLICT/i.test(sql)) {
+      const trimmed = sql.trim();
+      if (trimmed.endsWith(')')) { sql = trimmed + ' ON CONFLICT DO NOTHING'; }
+    }
     let n = 0; let out = ''; let sq = false; let dq = false;
     for (let i = 0; i < sql.length; i++) {
       const ch = sql[i];
