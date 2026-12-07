@@ -553,7 +553,7 @@ export function recordTelemetryEvent(entry: TelemetryEntry): void {
   telemetryQueue.push(entry);
   if (telemetryQueue.length > 400) telemetryQueue.splice(0, telemetryQueue.length - 400);
   if (telemetryTimer) return;
-  telemetryTimer = setTimeout(flushTelemetry, 5_000);
+  telemetryTimer = setTimeout(flushTelemetry, 300_000);
   if (typeof telemetryTimer === 'object' && 'unref' in telemetryTimer) {
     telemetryTimer.unref();
   }
@@ -926,7 +926,7 @@ function touchLastSeenThrottled(userId: string, tokenHash: string): void {
   lastSeenWriteAt.set(userId, Date.now());
   pendingLastSeen.set(userId, tokenHash);
   if (pendingLastSeenTimer) return;
-  pendingLastSeenTimer = setTimeout(flushLastSeen, 3_000);
+  pendingLastSeenTimer = setTimeout(flushLastSeen, 60_000);
   if (typeof pendingLastSeenTimer === 'object' && 'unref' in pendingLastSeenTimer) {
     pendingLastSeenTimer.unref();
   }
