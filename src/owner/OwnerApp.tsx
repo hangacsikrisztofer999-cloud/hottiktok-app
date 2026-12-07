@@ -1976,12 +1976,16 @@ export function OwnerApp() {
                           rules: '',
                           winner_selection_mode: '',
                         });
-                        await loadContests();
                       } catch (err) {
                         setContestMsg({ kind: 'error', text: err instanceof Error ? err.message : 'Létrehozás sikertelen.' });
-                      } finally {
-                        setContestBusy(false);
+                        return;
                       }
+                      try {
+                        await loadContests();
+                      } catch {
+                        /* ignore list refresh errors */
+                      }
+                      setContestBusy(false);
                     }}
                     className="mt-4 grid gap-3 sm:grid-cols-2"
                   >
