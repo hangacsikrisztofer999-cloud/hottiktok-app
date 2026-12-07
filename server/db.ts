@@ -112,8 +112,11 @@ if (!useRemoteOnly && tursoUrl && tursoToken) {
     db.sync();
     console.log('Initial Turso sync completed');
   } catch (err) {
-    console.error('Initial Turso sync error:', err);
+    console.error('Initial Turso sync error (falling back to local DB):', err);
+    console.warn('TIP: If Turso is blocked/suspended, remove TURSO_DATABASE_URL and TURSO_AUTH_TOKEN env vars to use local SQLite only.');
   }
+} else {
+  console.log('Running with local SQLite only (no Turso sync configured).');
 }
 
 db.exec(`
