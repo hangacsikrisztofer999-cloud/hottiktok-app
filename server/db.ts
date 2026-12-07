@@ -210,6 +210,14 @@ const _opened = openDatabase();
 export const db = _opened.db;
 export const dbMode: 'local' | 'replica' | 'remote' = _opened.mode;
 
+// Warm up the connection and keep it alive (prevents Neon cold starts)
+if (useLayerbase) {
+  const warmUp = () => { try { db.exec("SELECT 1"); } catch { /* ignore */ } };
+  warmUp();
+  setInterval(warmUp, 4 * 60 * 1000);
+  console.log("Neon keep-alive started (every 4 min).");
+}
+
 try {
   db.exec('PRAGMA foreign_keys = ON;');
 } catch (err) {
