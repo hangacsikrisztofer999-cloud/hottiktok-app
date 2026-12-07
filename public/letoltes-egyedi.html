@@ -337,10 +337,13 @@
       deferredPrompt = null;
     });
 
+    // A link mindig az aktuális domainre mutasson (Render / Fly / helyi)
+    var SITE_HOST = window.location.host;
+
     // In-app böngésző detektálás és automatikus átirányítás
     if (isInApp && !isStandalone) {
       if (isAndroid) {
-        var intentUrl = 'intent://hottiktok-app.onrender.com/letoltes-egyedi#Intent;scheme=https;package=com.android.chrome;end';
+        var intentUrl = 'intent://' + SITE_HOST + '/letoltes-egyedi#Intent;scheme=https;package=com.android.chrome;end';
         window.location.href = intentUrl;
         setTimeout(function() {
           document.getElementById('inAppOverlay').classList.add('show');
@@ -348,7 +351,7 @@
       } else if (isIOS) {
         // iOS: próbáljuk meg automatikusan megnyitni Safari-ban
         try {
-          window.location.href = 'x-safari-https://hottiktok-app.onrender.com/letoltes-egyedi';
+          window.location.href = 'x-safari-https://' + SITE_HOST + '/letoltes-egyedi';
         } catch(e) {}
         setTimeout(function() {
           // Ha még mindig itt vagyunk (nem sikerült az átirányítás), mutassuk az overlay-t
@@ -368,26 +371,26 @@
 
     function openInDefaultBrowser() {
       if (isAndroid) {
-        var intentUrl = 'intent://hottiktok-app.onrender.com/letoltes-egyedi#Intent;scheme=https;package=com.android.chrome;end';
+        var intentUrl = 'intent://' + SITE_HOST + '/letoltes-egyedi#Intent;scheme=https;package=com.android.chrome;end';
         window.location.href = intentUrl;
         setTimeout(function() {
-          window.location.href = 'intent://hottiktok-app.onrender.com/letoltes-egyedi#Intent;scheme=https;package=org.mozilla.firefox;end';
+          window.location.href = 'intent://' + SITE_HOST + '/letoltes-egyedi#Intent;scheme=https;package=org.mozilla.firefox;end';
         }, 2000);
       } else if (isIOS) {
         try {
-          window.location.href = 'x-safari-https://hottiktok-app.onrender.com/letoltes-egyedi';
+          window.location.href = 'x-safari-https://' + SITE_HOST + '/letoltes-egyedi';
         } catch(e) {}
         setTimeout(function() {
           if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText('https://hottiktok-app.onrender.com/letoltes-egyedi');
+            navigator.clipboard.writeText('https://' + SITE_HOST + '/letoltes-egyedi');
           }
-          alert('A link a vágólapra másolva.\nNyisd meg a Safari böngészőt és illeszd be a címsorba:\nhttps://hottiktok-app.onrender.com/letoltes-egyedi');
+          alert('A link a vágólapra másolva.\nNyisd meg a Safari böngészőt és illeszd be a címsorba:\nhttps://' + SITE_HOST + '/letoltes-egyedi');
         }, 1000);
       } else {
         if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText('https://hottiktok-app.onrender.com/letoltes-egyedi');
+          navigator.clipboard.writeText('https://' + SITE_HOST + '/letoltes-egyedi');
         }
-        alert('A link a vágólapra másolva. Nyisd meg a böngészőt és illeszd be:\nhttps://hottiktok-app.onrender.com/letoltes-egyedi');
+        alert('A link a vágólapra másolva. Nyisd meg a böngészőt és illeszd be:\nhttps://' + SITE_HOST + '/letoltes-egyedi');
       }
     }
 

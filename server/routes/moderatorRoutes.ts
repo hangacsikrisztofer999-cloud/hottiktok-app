@@ -26,8 +26,11 @@ export function createModeratorRouter(createNotification: Notify) {
   // Szándékosan NEM kér adminisztrátori "elevation"-t: a kinevezett moderátor
   // a saját bejelentkezésével éri el a pultot, a háttér pedig rang + jogosultság
   // alapján dönt minden egyes műveletnél.
-  router.use(requireAuth);
-  router.use((req: AuthedRequest, res: Response, next: NextFunction) => {
+  // A védelem csak a moderátori (/mod/...) végpontokra vonatkozik. Korábban
+  // globális router.use volt, ami minden később regisztrált /api végpontot
+  // (pl. /api/contests) is lezárt a normál felhasználók elől.
+  router.use('/mod', requireAuth);
+  router.use('/mod', (req: AuthedRequest, res: Response, next: NextFunction) => {
     const role = req.authUser?.role ?? 'user';
     if (!isModeratorRole(role)) {
       res.status(403).json({ error: 'Ehhez a felülethez kinevezett moderátori jogosultság szükséges.' });

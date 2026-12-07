@@ -507,30 +507,55 @@ export function recordSystemError(source: string, message: string, stack = ''): 
   }
 }
 
-export function recordTelemetryEvent(entry: {
+type TelemetryEntry = {
   kind: 'request' | 'error' | 'db_error' | 'upload' | 'pwa';
   route?: string;
   statusCode?: number;
   durationMs?: number;
   message?: string;
   userId?: string | null;
-}): void {
+};
+
+// A telemetria gyűjtve, kötegelve íródik ki, így nem terheli a kérések útját.
+const telemetryQueue: TelemetryEntry[] = [];
+let telemetryTimer: ReturnType<typeof setTimeout> | null = null;
+
+function flushTelemetry(): void {
+  telemetryTimer = null;
+  if (telemetryQueue.length === 0) return;
+  const batch = telemetryQueue.splice(0, telemetryQueue.length);
   try {
-    db.prepare(
+    const stmt = db.prepare(
       `INSERT INTO system_telemetry (id, kind, route, status_code, duration_ms, message, user_id, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(
-      crypto.randomUUID(),
-      entry.kind,
-      (entry.route ?? '').slice(0, 160),
-      Number(entry.statusCode ?? 200),
-      Number(entry.durationMs ?? 0),
-      (entry.message ?? '').slice(0, 320),
-      entry.userId ?? null,
-      new Date().toISOString()
     );
+    const insertMany = db.transaction((rows: TelemetryEntry[]) => {
+      for (const row of rows) {
+        stmt.run(
+          crypto.randomUUID(),
+          row.kind,
+          (row.route ?? '').slice(0, 160),
+          Number(row.statusCode ?? 200),
+          Number(row.durationMs ?? 0),
+          (row.message ?? '').slice(0, 320),
+          row.userId ?? null,
+          new Date().toISOString()
+        );
+      }
+    });
+    insertMany(batch);
   } catch {
     // non-fatal telemetry write
+  }
+}
+
+export function recordTelemetryEvent(entry: TelemetryEntry): void {
+  telemetryQueue.push(entry);
+  if (telemetryQueue.length > 400) telemetryQueue.splice(0, telemetryQueue.length - 400);
+  if (telemetryTimer) return;
+  telemetryTimer = setTimeout(flushTelemetry, 5_000);
+  if (typeof telemetryTimer === 'object' && 'unref' in telemetryTimer) {
+    telemetryTimer.unref();
   }
 }
 
@@ -726,6 +751,12 @@ export function verifySessionToken(
   if (!token) return null;
   const tokenHash = hashToken(token);
 
+  const cached = sessionCache.get(tokenHash);
+  if (cached && cached.expires > Date.now()) {
+    touchLastSeenThrottled(cached.value.user.id, tokenHash);
+    return cached.value;
+  }
+
   const row = db
     .prepare(
       `SELECT s.token_hash, s.admin_elevated, s.expires_at, s.revoked,
@@ -772,13 +803,12 @@ export function verifySessionToken(
   }
 
   const nowIso = new Date().toISOString();
-  db.prepare('UPDATE users SET last_seen_at = ? WHERE id = ?').run(nowIso, row.id);
-  db.prepare('UPDATE sessions SET last_active_at = ? WHERE token_hash = ?').run(nowIso, tokenHash);
+  touchLastSeenThrottled(row.id, tokenHash);
 
   const role = normalizeRole(row.role);
   const permissions = getEffectivePermissions(row.id, role);
 
-  return {
+  const result: SessionInfo = {
     user: {
       id: row.id,
       username: row.username,
@@ -824,6 +854,16 @@ export function verifySessionToken(
     adminElevated: row.admin_elevated === 1,
     permissions,
   };
+
+  if (sessionCache.size > 500) {
+    const now = Date.now();
+    for (const [key, entry] of sessionCache) {
+      if (entry.expires <= now) sessionCache.delete(key);
+    }
+  }
+  sessionCache.set(tokenHash, { value: result, expires: Date.now() + SESSION_CACHE_TTL_MS });
+
+  return result;
 }
 
 function extractSessionFromRequest(
@@ -833,6 +873,63 @@ function extractSessionFromRequest(
   if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
   const token = authHeader.slice(7).trim();
   return verifySessionToken(token);
+}
+
+// Rövid élettartamú munkamenet-gyorsítótár. Minden hitelesített kérésnél a
+// session + user + jogosultság lekérdezés és két írás futott le, ami a távoli
+// Turso adatbázisnál több száz milliszekundumot adott kérésenként.
+const SESSION_CACHE_TTL_MS = 30_000;
+const LAST_SEEN_WRITE_INTERVAL_MS = 60_000;
+
+type SessionInfo = {
+  user: AuthUser;
+  tokenHash: string;
+  adminElevated: boolean;
+  permissions: AdminPermissions;
+};
+
+const sessionCache = new Map<string, { value: SessionInfo; expires: number }>();
+const lastSeenWriteAt = new Map<string, number>();
+
+export function invalidateSessionCache(tokenHash: string): void {
+  sessionCache.delete(tokenHash);
+}
+
+// A jelenlét-frissítéseket is elhalasztjuk: így a kérés útján nincs írás.
+let pendingLastSeenTimer: ReturnType<typeof setTimeout> | null = null;
+const pendingLastSeen = new Map<string, string>(); // userId -> tokenHash
+
+function flushLastSeen(): void {
+  pendingLastSeenTimer = null;
+  if (pendingLastSeen.size === 0) return;
+  const entries = [...pendingLastSeen.entries()];
+  pendingLastSeen.clear();
+  try {
+    const nowIso = new Date().toISOString();
+    const updateUser = db.prepare('UPDATE users SET last_seen_at = ? WHERE id = ?');
+    const updateSession = db.prepare('UPDATE sessions SET last_active_at = ? WHERE token_hash = ?');
+    const runAll = db.transaction((rows: [string, string][]) => {
+      for (const [userId, tokenHash] of rows) {
+        updateUser.run(nowIso, userId);
+        updateSession.run(nowIso, tokenHash);
+      }
+    });
+    runAll(entries);
+  } catch {
+    // nem kritikus
+  }
+}
+
+function touchLastSeenThrottled(userId: string, tokenHash: string): void {
+  const lastWrite = lastSeenWriteAt.get(userId) ?? 0;
+  if (Date.now() - lastWrite < LAST_SEEN_WRITE_INTERVAL_MS) return;
+  lastSeenWriteAt.set(userId, Date.now());
+  pendingLastSeen.set(userId, tokenHash);
+  if (pendingLastSeenTimer) return;
+  pendingLastSeenTimer = setTimeout(flushLastSeen, 3_000);
+  if (typeof pendingLastSeenTimer === 'object' && 'unref' in pendingLastSeenTimer) {
+    pendingLastSeenTimer.unref();
+  }
 }
 
 export function optionalAuth(req: AuthedRequest, _res: Response, next: NextFunction): void {

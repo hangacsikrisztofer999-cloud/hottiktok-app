@@ -367,6 +367,9 @@ async function startServer() {
       const durationMs = Date.now() - start;
       const routePath = req.path.slice(0, 140);
       if (routePath.startsWith('/owner/monitor')) return;
+      if (durationMs > 400) {
+        console.warn(`[slow-request] ${req.method} ${routePath} ${durationMs}ms`);
+      }
       recordTelemetryEvent({
         kind: res.statusCode >= 500 ? 'error' : routePath.includes('upload') || routePath === '/videos' ? 'upload' : 'request',
         route: `${req.method} ${routePath}`,
@@ -3702,8 +3705,14 @@ async function startServer() {
         setHeaders: (res, filePath) => {
           if (filePath.endsWith('.webmanifest')) {
             res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
-          } else if (filePath.endsWith('sw.js') || filePath.endsWith('.html')) {
+          }
+          if (filePath.endsWith('sw.js') || filePath.endsWith('.html')) {
             res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          } else if (/[\\/]assets[\\/]/.test(filePath)) {
+            // A Vite hash-t tartalmazó fájlnevek miatt biztonságos az örökös cache.
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else {
+            res.setHeader('Cache-Control', 'public, max-age=86400');
           }
         },
       })

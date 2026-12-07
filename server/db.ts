@@ -64,7 +64,11 @@ const dbOptions: { syncUrl?: string; authToken?: string; syncPeriod?: number } =
 if (tursoUrl && tursoToken) {
   dbOptions.syncUrl = tursoUrl;
   dbOptions.authToken = tursoToken;
-  dbOptions.syncPeriod = 30.0; // sync every 30 seconds (reduce load)
+  // Periodikus szinkron nincs: a szinkron blokkolja az eseményhurkot, ami 1-4
+  // másodperces válaszidőket okozott. Egy gépen minden írás áthalad ezen a
+  // szerveren és a helyi másolatra is azonnal alkalmazódik, ezért futás közben
+  // nincs szükség szinkronra; indításkor egyszer szinkronizálunk a felhővel.
+  dbOptions.syncPeriod = 0;
 }
 // If migrating from node:sqlite, remove old db file that lacks libsql metadata
 if (tursoUrl && tursoToken) {
@@ -79,7 +83,15 @@ if (tursoUrl && tursoToken) {
     console.log('Removed old non-libsql database file for fresh Turso sync');
   }
 }
-export const db = new Database(dbPath, dbOptions);
+// Beágyazott replica (helyi másolat) használata: az olvasások helyiek és
+// gyorsak, a szinkron pedig ritkán (120 mp-enként) fut. A közvetlen (remote-only)
+// mód minden lekérdezést hálózaton keresztül, blokkolóan végez, ezért lassabb.
+// TURSO_REMOTE_ONLY=1 esetén váltható a közvetlen kapcsolatra.
+const useRemoteOnly = Boolean(tursoUrl && tursoToken) && process.env.TURSO_REMOTE_ONLY === '1';
+
+export const db = useRemoteOnly
+  ? new Database(tursoUrl as string, { authToken: tursoToken as string } as Database.Options)
+  : new Database(dbPath, dbOptions);
 
 try {
   db.exec('PRAGMA foreign_keys = ON;');
@@ -87,8 +99,8 @@ try {
   console.error('PRAGMA foreign_keys error (non-fatal):', err);
 }
 
-// Initial sync on startup if Turso is configured
-if (tursoUrl && tursoToken) {
+// Initial sync on startup only when using the embedded replica
+if (!useRemoteOnly && tursoUrl && tursoToken) {
   try {
     db.sync();
     console.log('Initial Turso sync completed');
@@ -2273,6 +2285,9 @@ export function getDbFilePath(): string {
 }
 
 export function createDatabaseBackup(tag = 'manual'): { filename: string; fullPath: string; sizeBytes: number; createdAt: string } {
+  if (useRemoteOnly) {
+    throw new Error('Közvetlen Turso kapcsolat esetén a helyi fájlos mentés nem elérhető.');
+  }
   const safeTag = tag.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24) || 'manual';
   const ts = new Date().toISOString().replace(/[:.]/g, '-');
   const filename = `hotiktok_${safeTag}_${ts}.db`;

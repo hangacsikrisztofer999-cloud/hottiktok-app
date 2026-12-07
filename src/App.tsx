@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   Lock,
@@ -14,20 +14,15 @@ import {
   X,
 } from 'lucide-react';
 import { apiFetch, getAuthToken, setAuthToken } from './api';
-import { AdminDashboard } from './components/AdminDashboard';
-import { ModeratorDashboard } from './components/ModeratorDashboard';
-import { AppMapView } from './components/AppMapView';
 import { AuroraBackdrop } from './components/AuroraBackdrop';
 import { AuthModal, type AuthMode } from './components/AuthModal';
 import { AvatarWithFrame } from './components/AvatarWithFrame';
 import { CommunityHubView } from './components/CommunityHubView';
-import { CreatorStudioView } from './components/CreatorStudioView';
 import { CustomBlockRenderer } from './components/CustomBlockRenderer';
 import { CustomPageView } from './components/CustomPageView';
-import { DesignStudioView } from './components/DesignStudioView';
 import { EconomyAndRanksView } from './components/EconomyAndRanksView';
 import { LiveView } from './components/LiveView';
-import { ExplorePortalView, type PortalSubpage } from './components/ExplorePortalView';
+import type { PortalSubpage } from './components/ExplorePortalView';
 import { FriendFinderView } from './components/FriendFinderView';
 import { HoIcon } from './components/HoIcon';
 import { HoMessengerView } from './components/HoMessengerView';
@@ -35,7 +30,7 @@ import { HoTikTokLogo } from './components/HoTikTokLogo';
 import { InvitePageView } from './components/InvitePageView';
 import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import { OwnerControlCenter } from './components/OwnerControlCenter';
+
 import { PrivacyCenterView } from './components/PrivacyCenterView';
 import { ProfileView } from './components/ProfileView';
 import { PWAInstallBanner } from './components/PWAInstallBanner';
@@ -48,17 +43,46 @@ import { WelcomePage } from './components/WelcomePage';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { SearchView } from './components/SearchView';
 import { SnowfallCanvas } from './components/SnowfallCanvas';
-import { StickerStudioView } from './components/StickerStudioView';
+
 import { UploadView } from './components/UploadView';
 import { UserIdentityBadges } from './components/UserIdentityBadges';
 import { VideoFeed } from './components/VideoFeed';
-import { VirtualWorldView } from './components/VirtualWorldView';
+
 import { WebRTCCallModal } from './components/WebRTCCallModal';
-import { WeeklyContestView } from './components/WeeklyContestView';
-import { WellbeingView } from './components/WellbeingView';
+
 import { StudioProvider, useStudio } from './context/StudioContext';
 import { useMessengerRealtime } from './hooks/useMessengerRealtime';
 import type { AdminPermissions, CommentItem, PlatformState, User, VideoItem } from './types';
+
+// A ritkábban használt, nagy nézeteket külön csomagból töltjük be, hogy a kezdő
+// betöltés kisebb és gyorsabb legyen.
+const AdminDashboard = lazy(() => import('./components/AdminDashboard').then((m) => ({ default: m.AdminDashboard })));
+const ModeratorDashboard = lazy(() =>
+  import('./components/ModeratorDashboard').then((m) => ({ default: m.ModeratorDashboard }))
+);
+const AppMapView = lazy(() => import('./components/AppMapView').then((m) => ({ default: m.AppMapView })));
+const CreatorStudioView = lazy(() =>
+  import('./components/CreatorStudioView').then((m) => ({ default: m.CreatorStudioView }))
+);
+const DesignStudioView = lazy(() =>
+  import('./components/DesignStudioView').then((m) => ({ default: m.DesignStudioView }))
+);
+const ExplorePortalView = lazy(() =>
+  import('./components/ExplorePortalView').then((m) => ({ default: m.ExplorePortalView }))
+);
+const OwnerControlCenter = lazy(() =>
+  import('./components/OwnerControlCenter').then((m) => ({ default: m.OwnerControlCenter }))
+);
+const StickerStudioView = lazy(() =>
+  import('./components/StickerStudioView').then((m) => ({ default: m.StickerStudioView }))
+);
+const VirtualWorldView = lazy(() =>
+  import('./components/VirtualWorldView').then((m) => ({ default: m.VirtualWorldView }))
+);
+const WeeklyContestView = lazy(() =>
+  import('./components/WeeklyContestView').then((m) => ({ default: m.WeeklyContestView }))
+);
+const WellbeingView = lazy(() => import('./components/WellbeingView').then((m) => ({ default: m.WellbeingView })));
 
 type AnnouncementPopupData = {
   id: string;
@@ -1224,6 +1248,7 @@ function HoTikTokAppShell() {
           </button>
         )}
 
+        <Suspense fallback={<div className="flex-1" />}>
         <div className={`flex-1 ${nav === 'home' ? 'overflow-hidden pb-16 lg:pb-0' : 'overflow-y-auto pb-16 lg:pb-0'}`}>
           {nav !== 'home' && nav !== 'design_studio' && getElementsForPage(nav).length > 0 && (
             <div className="mx-auto w-full max-w-5xl px-4 pt-4 space-y-3">
@@ -1564,6 +1589,7 @@ function HoTikTokAppShell() {
 
           {nav === 'moderator' && currentUser && isStaff && <ModeratorDashboard currentUser={currentUser} />}
         </div>
+        </Suspense>
 
         {/* Mobil telepítő sáv (kezdőképernyőre való hozzáadás) */}
         <PWAInstallBanner />

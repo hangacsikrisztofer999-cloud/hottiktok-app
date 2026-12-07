@@ -12,3 +12,4 @@ coverage/
 /data/
 uploads/
 public/assets/aistudio/
+dist-server/
