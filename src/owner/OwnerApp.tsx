@@ -19,6 +19,7 @@ import {
   ShieldCheck,
   Snowflake,
   Sparkles,
+  SlidersHorizontal,
   Trophy,
   UploadCloud,
   UserRound,
@@ -43,7 +44,8 @@ type Section =
   | 'coinEarning'
   | 'ownerCode'
   | 'newyear'
-  | 'contests';
+  | 'contests'
+  | 'appCustomization';
 
 interface VersionItem {
   id: string;
@@ -82,6 +84,7 @@ const SECTIONS: { id: Section; label: string; icon: typeof LayoutDashboard }[] =
   { id: 'ownerCode', label: 'Tulajdonos belépőkód', icon: KeyRound },
   { id: 'newyear', label: 'Szilveszteri téma', icon: Sparkles },
   { id: 'contests', label: 'Versenyek', icon: Trophy },
+  { id: 'appCustomization', label: 'App testreszabás', icon: SlidersHorizontal },
 ];
 
 const FONT_OPTIONS = ['Outfit', 'Plus Jakarta Sans', 'system-ui', 'Georgia', 'Trebuchet MS'];
@@ -179,6 +182,34 @@ export function OwnerApp() {
   });
   const [contestBusy, setContestBusy] = useState(false);
   const [contestMsg, setContestMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+
+  // App testreszabás
+  const [appCust, setAppCust] = useState({
+    appName: 'HóTikTok',
+    brandSubtitle: 'Téli közösségi videómegosztó',
+    brandColor: '#38BDF8',
+    appLogoUrl: '',
+    appBackgroundImage: '',
+    appFooterText: '',
+    appAboutText: '',
+    appWelcomeScreenEnabled: true,
+    appWelcomeScreenTitle: 'Üdvözlünk a HóTikTokon! ❄️',
+    appWelcomeScreenText: 'Csatlakozz a téli közösséghez!',
+    appWelcomeScreenImage: '',
+    maintenanceMode: false,
+    maintenanceMessage: '',
+    featureCallsEnabled: true,
+    featureVoiceEnabled: true,
+    featureGroupsEnabled: true,
+    featureAdsEnabled: true,
+    featurePromosEnabled: true,
+    featureSubscriptionsEnabled: true,
+    featurePremiumEnabled: true,
+    creatorSupportEnabled: true,
+    registrationEnabled: true,
+  });
+  const [appCustBusy, setAppCustBusy] = useState(false);
+  const [appCustMsg, setAppCustMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
 
   // Coin átutalás
   interface CoinUser {
@@ -287,6 +318,55 @@ export function OwnerApp() {
     }
   }, []);
 
+  const loadAppCustomization = useCallback(async () => {
+    try {
+      const res = await apiFetch<{ settings: Record<string, any> }>('/api/owner/settings');
+      const s = res.settings;
+      setAppCust({
+        appName: s.appName ?? 'HóTikTok',
+        brandSubtitle: s.brandSubtitle ?? 'Téli közösségi videómegosztó',
+        brandColor: s.brandColor ?? '#38BDF8',
+        appLogoUrl: s.appLogoUrl ?? '',
+        appBackgroundImage: s.appBackgroundImage ?? '',
+        appFooterText: s.appFooterText ?? '',
+        appAboutText: s.appAboutText ?? '',
+        appWelcomeScreenEnabled: s.appWelcomeScreenEnabled !== false,
+        appWelcomeScreenTitle: s.appWelcomeScreenTitle ?? 'Üdvözlünk a HóTikTokon! ❄️',
+        appWelcomeScreenText: s.appWelcomeScreenText ?? 'Csatlakozz a téli közösséghez!',
+        appWelcomeScreenImage: s.appWelcomeScreenImage ?? '',
+        maintenanceMode: s.maintenanceMode === true,
+        maintenanceMessage: s.maintenanceMessage ?? '',
+        featureCallsEnabled: s.featureCallsEnabled !== false,
+        featureVoiceEnabled: s.featureVoiceEnabled !== false,
+        featureGroupsEnabled: s.featureGroupsEnabled !== false,
+        featureAdsEnabled: s.featureAdsEnabled !== false,
+        featurePromosEnabled: s.featurePromosEnabled !== false,
+        featureSubscriptionsEnabled: s.featureSubscriptionsEnabled !== false,
+        featurePremiumEnabled: s.featurePremiumEnabled !== false,
+        creatorSupportEnabled: s.creatorSupportEnabled !== false,
+        registrationEnabled: s.registrationEnabled !== false,
+      });
+    } catch (err) {
+      setAppCustMsg({ kind: 'error', text: err instanceof Error ? err.message : 'Betöltés sikertelen.' });
+    }
+  }, []);
+
+  const saveAppCustomization = async () => {
+    setAppCustBusy(true);
+    setAppCustMsg(null);
+    try {
+      await apiFetch('/api/owner/settings', {
+        method: 'PUT',
+        body: JSON.stringify(appCust),
+      });
+      setAppCustMsg({ kind: 'ok', text: 'Beállítások mentve. A változások az appban azonnal érvényesülnek.' });
+    } catch (err) {
+      setAppCustMsg({ kind: 'error', text: err instanceof Error ? err.message : 'Mentés sikertelen.' });
+    } finally {
+      setAppCustBusy(false);
+    }
+  };
+
   const saveCoinEarning = async (next: typeof coinEarn) => {
     setCoinEarnBusy(true);
     setCoinEarnMsg('');
@@ -325,7 +405,8 @@ export function OwnerApp() {
     if (section === 'ownerCode') void loadOwnerCode();
     if (section === 'coinEarning') void loadCoinEarning();
     if (section === 'contests') void loadContests();
-  }, [section, loadOwnerCode, loadCoinEarning, loadContests]);
+    if (section === 'appCustomization') void loadAppCustomization();
+  }, [section, loadOwnerCode, loadCoinEarning, loadContests, loadAppCustomization]);
 
   const searchCoinUsers = useCallback(async () => {
     const q = coinSearch.trim();
@@ -2125,6 +2206,234 @@ export function OwnerApp() {
                         </li>
                       ))}
                     </ul>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {section === 'appCustomization' && (
+              <div className="space-y-5">
+                {/* Üzenet */}
+                {appCustMsg && (
+                  <div
+                    className={`rounded-xl border px-3 py-2 text-sm ${
+                      appCustMsg.kind === 'ok'
+                        ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                        : 'border-rose-300 bg-rose-50 text-rose-800'
+                    }`}
+                  >
+                    {appCustMsg.text}
+                  </div>
+                )}
+
+                {/* Márka és arculat */}
+                <div className="rounded-2xl border border-sky-200 bg-white p-5">
+                  <h2 className="font-display text-lg font-bold">Márka és arculat</h2>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Az app neve, alcíme, színe, logója és háttérképe. A mentés után azonnal érvényesül.
+                  </p>
+                  <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                    <label className="block text-sm font-semibold text-slate-700">
+                      Alkalmazás neve
+                      <input
+                        value={appCust.appName}
+                        onChange={(e) => setAppCust((p) => ({ ...p, appName: e.target.value }))}
+                        className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 px-3"
+                      />
+                    </label>
+                    <label className="block text-sm font-semibold text-slate-700">
+                      Alcím / szlogen
+                      <input
+                        value={appCust.brandSubtitle}
+                        onChange={(e) => setAppCust((p) => ({ ...p, brandSubtitle: e.target.value }))}
+                        className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 px-3"
+                      />
+                    </label>
+                    <label className="block text-sm font-semibold text-slate-700">
+                      Márka szín
+                      <span className="mt-1 flex items-center gap-2">
+                        <input
+                          type="color"
+                          value={appCust.brandColor}
+                          onChange={(e) => setAppCust((p) => ({ ...p, brandColor: e.target.value }))}
+                          className="h-11 w-14 rounded-lg border border-slate-300"
+                        />
+                        <input
+                          value={appCust.brandColor}
+                          onChange={(e) => setAppCust((p) => ({ ...p, brandColor: e.target.value }))}
+                          className="h-11 w-full rounded-lg border border-slate-300 px-3 font-mono text-sm"
+                        />
+                      </span>
+                    </label>
+                    <label className="block text-sm font-semibold text-slate-700">
+                      Logo URL
+                      <input
+                        value={appCust.appLogoUrl}
+                        onChange={(e) => setAppCust((p) => ({ ...p, appLogoUrl: e.target.value }))}
+                        placeholder="https://... vagy /uploads/logo.png"
+                        className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 px-3"
+                      />
+                    </label>
+                    <label className="block text-sm font-semibold text-slate-700 sm:col-span-2">
+                      Háttérkép URL
+                      <input
+                        value={appCust.appBackgroundImage}
+                        onChange={(e) => setAppCust((p) => ({ ...p, appBackgroundImage: e.target.value }))}
+                        placeholder="https://... vagy /uploads/bg.png"
+                        className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 px-3"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {/* Feature flag-ek */}
+                <div className="rounded-2xl border border-sky-200 bg-white p-5">
+                  <h2 className="font-display text-lg font-bold">Funkciókapcsolók</h2>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Funkciók be/kikapcsolása az appban. Kikapcsolt funkciók elrejtődnek a felhasználók elől.
+                  </p>
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                    {[
+                      ['featureCallsEnabled', 'Hívások (audio/video)'],
+                      ['featureVoiceEnabled', 'Hangszobák'],
+                      ['featureGroupsEnabled', 'Csoportok'],
+                      ['featureAdsEnabled', 'Hirdetések'],
+                      ['featurePromosEnabled', 'Promóciók'],
+                      ['featureSubscriptionsEnabled', 'Előfizetések'],
+                      ['featurePremiumEnabled', 'Prémium funkciók'],
+                      ['creatorSupportEnabled', 'Creator támogatás'],
+                      ['registrationEnabled', 'Regisztráció'],
+                    ].map(([key, label]) => (
+                      <label key={key} className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                        <span className="text-sm font-semibold text-slate-700">{label}</span>
+                        <input
+                          type="checkbox"
+                          checked={appCust[key as keyof typeof appCust] as boolean}
+                          onChange={(e) => setAppCust((p) => ({ ...p, [key]: e.target.checked }))}
+                          className="h-5 w-5 accent-sky-500"
+                        />
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Karbantartás mód */}
+                <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
+                  <h2 className="font-display text-lg font-bold text-amber-900">Karbantartás mód</h2>
+                  <p className="mt-1 text-sm text-amber-800">
+                    Ha be van kapcsolva, az app "Karbantartás alatt" üzenetet mutat a felhasználóknak.
+                  </p>
+                  <div className="mt-4 space-y-3">
+                    <label className="flex items-center gap-3">
+                      <input
+                        type="checkbox"
+                        checked={appCust.maintenanceMode}
+                        onChange={(e) => setAppCust((p) => ({ ...p, maintenanceMode: e.target.checked }))}
+                        className="h-5 w-5 accent-amber-500"
+                      />
+                      <span className="text-sm font-semibold text-amber-900">Karbantartás mód bekapcsolása</span>
+                    </label>
+                    <label className="block text-sm font-semibold text-amber-900">
+                      Üzenet
+                      <textarea
+                        value={appCust.maintenanceMessage}
+                        onChange={(e) => setAppCust((p) => ({ ...p, maintenanceMessage: e.target.value }))}
+                        placeholder="Az app karbantartás alatt áll, hamarosan visszatérünk."
+                        rows={2}
+                        className="mt-1.5 w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-sm"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {/* Welcome screen */}
+                <div className="rounded-2xl border border-sky-200 bg-white p-5">
+                  <h2 className="font-display text-lg font-bold">Üdvözlő képernyő</h2>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Új felhasználóknak megjelenő üdvözlő képernyő beállításai.
+                  </p>
+                  <div className="mt-4 space-y-3">
+                    <label className="flex items-center gap-3">
+                      <input
+                        type="checkbox"
+                        checked={appCust.appWelcomeScreenEnabled}
+                        onChange={(e) => setAppCust((p) => ({ ...p, appWelcomeScreenEnabled: e.target.checked }))}
+                        className="h-5 w-5 accent-sky-500"
+                      />
+                      <span className="text-sm font-semibold text-slate-700">Üdvözlő képernyő bekapcsolása</span>
+                    </label>
+                    <label className="block text-sm font-semibold text-slate-700">
+                      Cím
+                      <input
+                        value={appCust.appWelcomeScreenTitle}
+                        onChange={(e) => setAppCust((p) => ({ ...p, appWelcomeScreenTitle: e.target.value }))}
+                        className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 px-3"
+                      />
+                    </label>
+                    <label className="block text-sm font-semibold text-slate-700">
+                      Szöveg
+                      <textarea
+                        value={appCust.appWelcomeScreenText}
+                        onChange={(e) => setAppCust((p) => ({ ...p, appWelcomeScreenText: e.target.value }))}
+                        rows={2}
+                        className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                      />
+                    </label>
+                    <label className="block text-sm font-semibold text-slate-700">
+                      Kép URL
+                      <input
+                        value={appCust.appWelcomeScreenImage}
+                        onChange={(e) => setAppCust((p) => ({ ...p, appWelcomeScreenImage: e.target.value }))}
+                        placeholder="https://... vagy /uploads/welcome.png"
+                        className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 px-3"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {/* Footer / About */}
+                <div className="rounded-2xl border border-sky-200 bg-white p-5">
+                  <h2 className="font-display text-lg font-bold">Footer és About szöveg</h2>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Az app láblécében és az About/Információ oldalon megjelenő szövegek.
+                  </p>
+                  <div className="mt-4 space-y-3">
+                    <label className="block text-sm font-semibold text-slate-700">
+                      Footer szöveg
+                      <input
+                        value={appCust.appFooterText}
+                        onChange={(e) => setAppCust((p) => ({ ...p, appFooterText: e.target.value }))}
+                        placeholder="© 2026 HóTikTok. Minden jog fenntartva."
+                        className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 px-3"
+                      />
+                    </label>
+                    <label className="block text-sm font-semibold text-slate-700">
+                      About szöveg
+                      <textarea
+                        value={appCust.appAboutText}
+                        onChange={(e) => setAppCust((p) => ({ ...p, appAboutText: e.target.value }))}
+                        placeholder="A HóTikTok egy téli közösségi videómegosztó platform..."
+                        rows={4}
+                        className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {/* Mentés gomb */}
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    disabled={appCustBusy}
+                    onClick={() => void saveAppCustomization()}
+                    className="flex h-11 items-center justify-center gap-2 rounded-xl bg-sky-500 px-6 text-sm font-bold text-white disabled:opacity-60"
+                  >
+                    {appCustBusy ? 'Mentés...' : 'Mentés'}
+                  </button>
+                  {appCustMsg && (
+                    <span className={`text-sm font-semibold ${appCustMsg.kind === 'ok' ? 'text-emerald-600' : 'text-rose-600'}`}>
+                      {appCustMsg.text}
+                    </span>
                   )}
                 </div>
               </div>

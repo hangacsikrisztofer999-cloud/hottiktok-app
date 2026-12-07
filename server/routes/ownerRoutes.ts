@@ -810,6 +810,14 @@ export function createOwnerRouter(
         appName: getSetting('app_name') ?? 'HóTikTok',
         brandSubtitle: getSetting('brand_subtitle') ?? 'Téli közösségi videómegosztó',
         brandColor: getSetting('brand_color') ?? '#38BDF8',
+        appLogoUrl: getSetting('app_logo_url') ?? '',
+        appBackgroundImage: getSetting('app_background_image') ?? '',
+        appFooterText: getSetting('app_footer_text') ?? '',
+        appAboutText: getSetting('app_about_text') ?? '',
+        appWelcomeScreenEnabled: getSetting('app_welcome_screen_enabled') !== '0',
+        appWelcomeScreenTitle: getSetting('app_welcome_screen_title') ?? 'Üdvözlünk a HóTikTokon! ❄️',
+        appWelcomeScreenText: getSetting('app_welcome_screen_text') ?? 'Csatlakozz a téli közösséghez!',
+        appWelcomeScreenImage: getSetting('app_welcome_screen_image') ?? '',
         minAppVersion: getSetting('min_app_version') ?? '1.0.0',
         currentAppVersion: getSetting('current_app_version') ?? '2.0.0',
         featureCallsEnabled: getSetting('feature_calls_enabled') !== '0',
@@ -901,6 +909,30 @@ export function createOwnerRouter(
     }
     if (typeof body.brandColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(body.brandColor.trim())) {
       setSetting('brand_color', body.brandColor.trim());
+    }
+    if (typeof body.appLogoUrl === 'string') {
+      setSetting('app_logo_url', body.appLogoUrl.trim().slice(0, 500));
+    }
+    if (typeof body.appBackgroundImage === 'string') {
+      setSetting('app_background_image', body.appBackgroundImage.trim().slice(0, 500));
+    }
+    if (typeof body.appFooterText === 'string') {
+      setSetting('app_footer_text', body.appFooterText.trim().slice(0, 500));
+    }
+    if (typeof body.appAboutText === 'string') {
+      setSetting('app_about_text', body.appAboutText.trim().slice(0, 2000));
+    }
+    if (typeof body.appWelcomeScreenEnabled === 'boolean') {
+      setSetting('app_welcome_screen_enabled', body.appWelcomeScreenEnabled ? '1' : '0');
+    }
+    if (typeof body.appWelcomeScreenTitle === 'string') {
+      setSetting('app_welcome_screen_title', body.appWelcomeScreenTitle.trim().slice(0, 120));
+    }
+    if (typeof body.appWelcomeScreenText === 'string') {
+      setSetting('app_welcome_screen_text', body.appWelcomeScreenText.trim().slice(0, 500));
+    }
+    if (typeof body.appWelcomeScreenImage === 'string') {
+      setSetting('app_welcome_screen_image', body.appWelcomeScreenImage.trim().slice(0, 500));
     }
     if (typeof body.minAppVersion === 'string' && /^\d+\.\d+\.\d+$/.test(body.minAppVersion.trim())) {
       setSetting('min_app_version', body.minAppVersion.trim());
