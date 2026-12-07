@@ -60,18 +60,20 @@ if (fs.existsSync(stagedRestorePath)) {
 }
 const tursoUrl = process.env.TURSO_DATABASE_URL;
 const tursoToken = process.env.TURSO_AUTH_TOKEN;
+// Beágyazott replica (helyi másolat) helyett alapból közvetlen Turso kapcsolat:
+// a replicánál minden írás külön hálózati körút (~1 mp / sor), ami 5-15
+// másodpercre befagyasztotta a szervert (pl. bejelentkezés közben).
+// A közvetlen kapcsolat azonos régióban kiszámíthatóan gyors és mindig a
+// legfrissebb adatot látja. TURSO_REPLICA=1 esetén visszakapcsolható.
+const useRemoteOnly = Boolean(tursoUrl && tursoToken) && process.env.TURSO_REPLICA !== '1';
 const dbOptions: { syncUrl?: string; authToken?: string; syncPeriod?: number } = {};
-if (tursoUrl && tursoToken) {
+if (tursoUrl && tursoToken && !useRemoteOnly) {
   dbOptions.syncUrl = tursoUrl;
   dbOptions.authToken = tursoToken;
-  // Periodikus szinkron nincs: a szinkron blokkolja az eseményhurkot, ami 1-4
-  // másodperces válaszidőket okozott. Egy gépen minden írás áthalad ezen a
-  // szerveren és a helyi másolatra is azonnal alkalmazódik, ezért futás közben
-  // nincs szükség szinkronra; indításkor egyszer szinkronizálunk a felhővel.
   dbOptions.syncPeriod = 0;
 }
 // If migrating from node:sqlite, remove old db file that lacks libsql metadata
-if (tursoUrl && tursoToken) {
+if (tursoUrl && tursoToken && !useRemoteOnly) {
   const metaPath = `${dbPath}-info`;
   if (fs.existsSync(dbPath) && !fs.existsSync(metaPath)) {
     for (const suffix of ['', '-wal', '-shm', '-info']) {
@@ -83,12 +85,6 @@ if (tursoUrl && tursoToken) {
     console.log('Removed old non-libsql database file for fresh Turso sync');
   }
 }
-// Beágyazott replica (helyi másolat) használata: az olvasások helyiek és
-// gyorsak, a szinkron pedig ritkán (120 mp-enként) fut. A közvetlen (remote-only)
-// mód minden lekérdezést hálózaton keresztül, blokkolóan végez, ezért lassabb.
-// TURSO_REMOTE_ONLY=1 esetén váltható a közvetlen kapcsolatra.
-const useRemoteOnly = Boolean(tursoUrl && tursoToken) && process.env.TURSO_REMOTE_ONLY === '1';
-
 export const db = useRemoteOnly
   ? new Database(tursoUrl as string, { authToken: tursoToken as string } as Database.Options)
   : new Database(dbPath, dbOptions);
