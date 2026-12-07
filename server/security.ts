@@ -274,30 +274,54 @@ export function syncUserRoleRow(userId: string, roleRaw: string, assignedBy: str
   }
 }
 
-export function recordLoginLog(entry: {
+type LoginLogEntry = {
   userId?: string | null;
   identifier: string;
   ipAddress: string;
   userAgent?: string;
   success: boolean;
   failureReason?: string;
-}): void {
+};
+
+// A bejelentkezési napló írása nem lassíthatja a belépést: háttérben, kötegelve megy.
+const loginLogQueue: LoginLogEntry[] = [];
+let loginLogTimer: ReturnType<typeof setTimeout> | null = null;
+
+function flushLoginLogs(): void {
+  loginLogTimer = null;
+  if (loginLogQueue.length === 0) return;
+  const dropCount = Math.max(0, loginLogQueue.length - 5);
+  if (dropCount > 0) loginLogQueue.splice(0, dropCount);
+  const batch = loginLogQueue.splice(0, loginLogQueue.length);
   try {
-    db.prepare(
+    const stmt = db.prepare(
       `INSERT INTO login_logs (id, user_id, identifier, ip_address, user_agent, success, failure_reason, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(
-      crypto.randomUUID(),
-      entry.userId ?? null,
-      entry.identifier.slice(0, 120),
-      entry.ipAddress.slice(0, 80),
-      (entry.userAgent ?? '').slice(0, 240),
-      entry.success ? 1 : 0,
-      (entry.failureReason ?? '').slice(0, 160),
-      new Date().toISOString()
     );
+    for (const entry of batch) {
+      stmt.run(
+        crypto.randomUUID(),
+        entry.userId ?? null,
+        entry.identifier.slice(0, 120),
+        entry.ipAddress.slice(0, 80),
+        (entry.userAgent ?? '').slice(0, 240),
+        entry.success ? 1 : 0,
+        (entry.failureReason ?? '').slice(0, 160),
+        new Date().toISOString()
+      );
+    }
   } catch {
     // Do not fail login flow on audit write issue
+  }
+}
+
+export function recordLoginLog(entry: LoginLogEntry): void {
+  loginLogQueue.push(entry);
+  if (loginLogQueue.length > 50) loginLogQueue.splice(0, loginLogQueue.length - 50);
+  if (loginLogTimer) return;
+  loginLogTimer = setTimeout(flushLoginLogs, 60_000);
+  if (typeof loginLogTimer === 'object' && 'unref' in loginLogTimer) {
+    loginLogTimer.unref();
   }
 }
 
