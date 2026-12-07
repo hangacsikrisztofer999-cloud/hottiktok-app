@@ -53,7 +53,7 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess, currentUs
   // Login state
   const [identifier, setIdentifier] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
-  const [rememberMe, setRememberMe] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [showBanAppealHint, setShowBanAppealHint] = useState(false);
 
@@ -200,6 +200,19 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess, currentUs
       });
 
       setAuthToken(data.token);
+      // Hitelesítő adatok mentése a böngésző jelszókezelőjébe
+      try {
+        if ('credentials' in navigator && typeof (window as any).PasswordCredential !== 'undefined') {
+          const cred = new (window as any).PasswordCredential({
+            id: username,
+            password: password,
+            name: data.user?.username || username,
+          });
+          await navigator.credentials.store(cred);
+        }
+      } catch {
+        // ignore
+      }
       setPendingToken(data.token);
       setPendingUser(data.user);
       setInfo(data.verificationNotice || 'Sikeres regisztráció! Erősítsd meg az e-mail-címedet.');

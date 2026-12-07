@@ -657,8 +657,32 @@ function HoTikTokAppShell() {
         setUnreadMessages(me.unreadMessages);
       } catch {
         if (cancelled) return;
-        setAuthToken(null);
-        setAuthTokenState(null);
+        // Egy újrapróbálkozás hálózati hiba esetén
+        try {
+          await new Promise((r) => setTimeout(r, 1000));
+          if (cancelled) return;
+          const me2 = await apiFetch<{
+            user: User;
+            permissions?: AdminPermissions | null;
+            unreadNotifications: number;
+            unreadMessages: number;
+          }>('/api/auth/me');
+          if (cancelled) return;
+          setCurrentUser(me2.user);
+          setPermissions(me2.permissions ?? null);
+          setUnreadNotifications(me2.unreadNotifications);
+          setUnreadMessages(me2.unreadMessages);
+          return;
+        } catch (err2) {
+          if (cancelled) return;
+          // Csak 401 esetén töröljük a tokent (érvénytelen munkamenet),
+          // hálózati hiba esetén megtartjuk (újrapróbálkozás később)
+          const msg = err2 instanceof Error ? err2.message : '';
+          if (msg.includes('401') || msg.includes('bejelentkezés')) {
+            setAuthToken(null);
+            setAuthTokenState(null);
+          }
+        }
       }
     })();
     return () => {

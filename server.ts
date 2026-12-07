@@ -1015,7 +1015,7 @@ async function startServer() {
         res.status(401).json({
           error: resAttempt.locked
             ? 'Túl sok sikertelen kísérlet miatt a belépést ideiglenesen zároltuk (15 perc).'
-            : `Hibás belépési adatok. Hátralévő próbálkozások: ${resAttempt.remainingAttempts}.`,
+            : `A fiók nem található. Regisztrálj új fiókot, vagy ellenőrizd a beírt adatokat. Hátralévő próbálkozások: ${resAttempt.remainingAttempts}.`,
         });
         return;
       }
