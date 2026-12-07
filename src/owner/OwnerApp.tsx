@@ -47,29 +47,6 @@ import type { SiteAuthPanelConfig, SiteConfig, SiteNavConfigItem, SiteThemeConfi
 
 type Section =
   | 'overview'
-  | 'studio'
-  | 'stats'
-  | 'appmap'
-  | 'liveActivity'
-  | 'realtimeMonitor'
-  | 'serverOps'
-  | 'featureToggles'
-  | 'security'
-  | 'backupRestore'
-  | 'rolesEditors'
-  | 'approvals2fa'
-  | 'contests'
-  | 'devLab'
-  | 'changelog'
-  | 'badgeStudio'
-  | 'staffTasks'
-  | 'brandingVersion'
-  | 'snowEvents'
-  | 'promosSubs'
-  | 'toolsWebRTC'
-  | 'maintenance'
-  | 'announcements'
-  | 'ownerLog'
   | 'appearance'
   | 'auth'
   | 'nav'
@@ -81,9 +58,11 @@ type Section =
   | 'coinEarning'
   | 'ownerCode'
   | 'newyear'
+  | 'contests'
   | 'appCustomization'
   | 'users'
   | 'videos'
+  | 'stats'
   | 'decoration';
 
 interface VersionItem {
@@ -110,45 +89,24 @@ interface ChatMessage {
 }
 
 const SECTIONS: { id: Section; label: string; icon: typeof LayoutDashboard }[] = [
-  { id: 'overview', label: 'TULAJDONOS – Teljes platformirányítás', icon: LayoutDashboard },
-  { id: 'studio', label: 'HóTikTok Szerkesztő Stúdió', icon: Palette },
-  { id: 'stats', label: 'Statisztikák & Grafikonok', icon: BarChart3 },
-  { id: 'appmap', label: 'Teljes Alkalmazástérkép', icon: Map },
-  { id: 'liveActivity', label: 'Élő Aktivitás & Munkamenetek', icon: Activity },
-  { id: 'realtimeMonitor', label: 'Valós Idejű Monitor', icon: Radio },
-  { id: 'serverOps', label: 'Szerver & Üzemeltetés', icon: Server },
-  { id: 'featureToggles', label: 'Funkciókapcsolók', icon: ToggleLeft },
-  { id: 'security', label: 'Biztonság & Visszaélés-szabályok', icon: ShieldCheck },
-  { id: 'backupRestore', label: 'Mentés & Visszaállítás', icon: Save },
-  { id: 'rolesEditors', label: 'Szerepkörök & Szerkesztők', icon: Users },
-  { id: 'approvals2fa', label: 'Jóváhagyások & 2FA', icon: Lock },
-  { id: 'contests', label: 'Heti Alkotói Versenyek', icon: Trophy },
-  { id: 'devLab', label: 'Fejlesztői Labor', icon: Bot },
-  { id: 'changelog', label: 'Változásnapló', icon: History },
-  { id: 'badgeStudio', label: 'Jelvény Stúdió', icon: Award },
-  { id: 'staffTasks', label: 'Stáb, Feladatok & Fiókzár', icon: UserX },
-  { id: 'brandingVersion', label: 'Arculat, Verzió & Kapcsolók', icon: SlidersHorizontal },
-  { id: 'snowEvents', label: 'Havas Megjelenés & Események', icon: Sparkles },
-  { id: 'promosSubs', label: 'Promók, Előfizetés & Hirdetés', icon: Megaphone },
-  { id: 'toolsWebRTC', label: 'Eszközök & WebRTC', icon: Video },
-  { id: 'maintenance', label: 'Karbantartás & Vészhelyzet', icon: AlertTriangle },
-  { id: 'announcements', label: 'Közlemények & Rendszerüzenetek', icon: MessageSquare },
-  { id: 'ownerLog', label: 'Tulajdonosi Napló', icon: FileText },
-  { id: 'appearance', label: 'Megjelenés (régi)', icon: Palette },
-  { id: 'auth', label: 'Belépő panel (régi)', icon: UserRound },
-  { id: 'nav', label: 'Menük (régi)', icon: ListOrdered },
-  { id: 'versions', label: 'Verziók (régi)', icon: History },
-  { id: 'ai', label: 'AI asszisztens (régi)', icon: Bot },
-  { id: 'manage', label: 'Kezelés (régi)', icon: ShieldCheck },
-  { id: 'moderators', label: 'Moderátor beállítás (régi)', icon: Users },
-  { id: 'coins', label: 'Coin átutalás (régi)', icon: Coins },
-  { id: 'coinEarning', label: 'HóCoin nyerés (régi)', icon: Gift },
-  { id: 'ownerCode', label: 'Tulajdonos belépőkód (régi)', icon: KeyRound },
-  { id: 'newyear', label: 'Szilveszteri téma (régi)', icon: Sparkles },
-  { id: 'appCustomization', label: 'App testreszabás (régi)', icon: SlidersHorizontal },
-  { id: 'users', label: 'Felhasználók (régi)', icon: Users },
-  { id: 'videos', label: 'Videók (régi)', icon: Film },
-  { id: 'decoration', label: '🎨 Arculat és dekoráció (régi)', icon: Palette },
+  { id: 'overview', label: 'Áttekintés', icon: LayoutDashboard },
+  { id: 'appearance', label: 'Megjelenés', icon: Palette },
+  { id: 'auth', label: 'Belépő panel', icon: UserRound },
+  { id: 'nav', label: 'Menük', icon: ListOrdered },
+  { id: 'versions', label: 'Verziók', icon: History },
+  { id: 'ai', label: 'AI asszisztens', icon: Bot },
+  { id: 'manage', label: 'Kezelés', icon: ShieldCheck },
+  { id: 'moderators', label: 'Moderátor beállítás', icon: Users },
+  { id: 'coins', label: 'Coin átutalás', icon: Coins },
+  { id: 'coinEarning', label: 'HóCoin nyerés', icon: Gift },
+  { id: 'ownerCode', label: 'Tulajdonos belépőkód', icon: KeyRound },
+  { id: 'newyear', label: 'Szilveszteri téma', icon: Sparkles },
+  { id: 'contests', label: 'Versenyek', icon: Trophy },
+  { id: 'appCustomization', label: 'App testreszabás', icon: SlidersHorizontal },
+  { id: 'users', label: 'Felhasználók', icon: Users },
+  { id: 'videos', label: 'Videók', icon: Film },
+  { id: 'stats', label: 'Statisztikák', icon: BarChart3 },
+  { id: 'decoration', label: '🎨 Arculat és dekoráció', icon: Palette },
 ];
 
 const FONT_OPTIONS = ['Outfit', 'Plus Jakarta Sans', 'system-ui', 'Georgia', 'Trebuchet MS'];
@@ -1241,16 +1199,6 @@ export function OwnerApp() {
                     <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">OPENAI_MODEL</code>). Kulcs nélkül a
                     chat egyértelmű hibaüzenetet ad, nem szimulál választ.
                   </p>
-                </div>
-              </div>
-            )}
-
-            {['studio', 'appmap', 'liveActivity', 'realtimeMonitor', 'serverOps', 'featureToggles', 'security', 'backupRestore', 'rolesEditors', 'approvals2fa', 'devLab', 'changelog', 'badgeStudio', 'staffTasks', 'brandingVersion', 'snowEvents', 'promosSubs', 'toolsWebRTC', 'maintenance', 'announcements', 'ownerLog'].includes(section) && (
-              <div className="space-y-5">
-                <div className="rounded-2xl border border-sky-200 bg-white p-8 text-center">
-                  <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-sky-100 text-3xl">🚧</div>
-                  <h2 className="font-display text-xl font-bold text-slate-800">{SECTIONS.find(s => s.id === section)?.label}</h2>
-                  <p className="mt-2 text-sm text-slate-500">Ez a szekció fejlesztés alatt áll. A meglévő funkciók a régi szekciókban érhetők el.</p>
                 </div>
               </div>
             )}

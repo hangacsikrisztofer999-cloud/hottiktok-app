@@ -12,6 +12,7 @@ import {
   Crown,
   Database,
   Download,
+  Film,
   Gift,
   HardDrive,
   KeyRound,
@@ -85,7 +86,10 @@ type OwnerTab =
   | 'live'
   | 'emergency'
   | 'comms'
-  | 'logs';
+  | 'logs'
+  | 'users'
+  | 'videos'
+  | 'appCustomization';
 
 interface AnalyticsData {
   kpis: {
@@ -254,6 +258,10 @@ export function OwnerControlCenter({
   const [holders, setHolders] = useState<BadgeHolder[]>([]);
   const [allUsers, setAllUsers] = useState<AdminUserItem[]>([]);
   const [staffList, setStaffList] = useState<StaffMember[]>([]);
+  const [usersList, setUsersList] = useState<any[]>([]);
+  const [usersQuery, setUsersQuery] = useState('');
+  const [videosList, setVideosList] = useState<any[]>([]);
+  const [videosQuery, setVideosQuery] = useState('');
   const [staffQuery, setStaffQuery] = useState('');
   const [logs, setLogs] = useState<AdminLogItem[]>([]);
   const [settings, setSettings] = useState<PlatformState>({
@@ -410,7 +418,27 @@ export function OwnerControlCenter({
 
   useEffect(() => {
     if (tab === 'decoration') void loadDecoration();
+    if (tab === 'users') void loadUsers();
+    if (tab === 'videos') void loadVideos();
   }, [tab]);
+
+  const loadUsers = async () => {
+    try {
+      const res = await apiFetch<{ users: any[] }>(`/api/owner/users?search=${encodeURIComponent(usersQuery)}`);
+      setUsersList(res.users ?? []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Felhasználók betöltése sikertelen.');
+    }
+  };
+
+  const loadVideos = async () => {
+    try {
+      const res = await apiFetch<{ videos: any[] }>(`/api/owner/videos?search=${encodeURIComponent(videosQuery)}`);
+      setVideosList(res.videos ?? []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Videók betöltése sikertelen.');
+    }
+  };
 
   const loadDecoration = async () => {
     try {
@@ -1161,6 +1189,9 @@ export function OwnerControlCenter({
     { id: 'changelog_gov', label: 'Változásnapló', allowed: isOwner },
     { id: 'badges', label: 'Jelvény Stúdió', allowed: isOwner || Boolean(permissions?.can_grant_badges) },
     { id: 'staff', label: 'Stáb, Feladatok & Fiókzár', allowed: isOwner || Boolean(permissions?.can_manage_admins) },
+    { id: 'users', label: 'Felhasználók', allowed: isOwner || Boolean(permissions?.can_manage_users) },
+    { id: 'videos', label: 'Videók', allowed: isOwner || Boolean(permissions?.can_delete_videos) },
+    { id: 'appCustomization', label: 'App testreszabás', allowed: isOwner || Boolean(permissions?.can_edit_settings) },
     { id: 'global', label: 'Arculat, Verzió & Kapcsolók', allowed: isOwner || Boolean(permissions?.can_edit_settings) },
     { id: 'weather', label: 'Havas Megjelenés & Események', allowed: isOwner || Boolean(permissions?.can_edit_settings) },
     { id: 'decoration', label: '🎨 Arculat és dekoráció', allowed: isOwner || Boolean(permissions?.can_edit_settings) },
@@ -2177,6 +2208,124 @@ export function OwnerControlCenter({
               {decorationMsg.text}
             </span>
           )}
+        </div>
+      )}
+
+      {/* FELHASZNÁLÓK */}
+      {tab === 'users' && (
+        <div className="space-y-6">
+          <div className="rounded-3xl border border-slate-800 bg-[#0B172A]/95 p-6 space-y-4">
+            <div className="flex items-center gap-2">
+              <Users className="h-5 w-5 text-sky-400" />
+              <h3 className="font-display text-base font-bold text-white">Felhasználók kezelése</h3>
+            </div>
+            <form onSubmit={(e) => { e.preventDefault(); void loadUsers(); }} className="flex flex-wrap gap-2">
+              <input
+                type="search"
+                value={usersQuery}
+                onChange={(e) => setUsersQuery(e.target.value)}
+                placeholder="Keresés felhasználónév vagy e-mail alapján..."
+                className="flex-1 min-w-[240px] h-11 rounded-xl border border-slate-700 bg-slate-900/80 px-4 text-sm text-white"
+              />
+              <button type="submit" className="h-11 rounded-xl bg-sky-500 px-5 text-xs font-bold text-slate-950">Keresés</button>
+            </form>
+            <div className="space-y-2 max-h-[500px] overflow-y-auto">
+              {usersList.map((u: any) => (
+                <div key={u.id} className="flex items-center gap-3 rounded-xl border border-slate-700 bg-slate-900/50 p-3">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-semibold text-white truncate">{u.username}</p>
+                    <p className="text-xs text-slate-400 truncate">{u.email} · {u.role}</p>
+                  </div>
+                  <div className="flex gap-2 shrink-0">
+                    <select
+                      value={u.role}
+                      onChange={async (e) => {
+                        try {
+                          await apiFetch(`/api/owner/users/${u.id}/role`, { method: 'POST', body: JSON.stringify({ role: e.target.value }) });
+                          void loadUsers();
+                        } catch (err) { setError(err instanceof Error ? err.message : 'Hiba'); }
+                      }}
+                      className="h-9 rounded-lg border border-slate-700 bg-slate-900/80 px-2 text-xs text-white"
+                    >
+                      <option value="user">user</option>
+                      <option value="moderator">moderator</option>
+                      <option value="admin">admin</option>
+                      <option value="head_admin">head_admin</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await apiFetch(`/api/owner/users/${u.id}`, { method: 'DELETE' });
+                          void loadUsers();
+                        } catch (err) { setError(err instanceof Error ? err.message : 'Hiba'); }
+                      }}
+                      className="h-9 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 text-xs text-rose-300"
+                    >
+                      Törlés
+                    </button>
+                  </div>
+                </div>
+              ))}
+              {usersList.length === 0 && <p className="text-xs text-slate-500 text-center py-4">Nincs találat.</p>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* VIDEÓK */}
+      {tab === 'videos' && (
+        <div className="space-y-6">
+          <div className="rounded-3xl border border-slate-800 bg-[#0B172A]/95 p-6 space-y-4">
+            <div className="flex items-center gap-2">
+              <Film className="h-5 w-5 text-sky-400" />
+              <h3 className="font-display text-base font-bold text-white">Videók moderálása</h3>
+            </div>
+            <form onSubmit={(e) => { e.preventDefault(); void loadVideos(); }} className="flex flex-wrap gap-2">
+              <input
+                type="search"
+                value={videosQuery}
+                onChange={(e) => setVideosQuery(e.target.value)}
+                placeholder="Keresés cím vagy felhasználónév alapján..."
+                className="flex-1 min-w-[240px] h-11 rounded-xl border border-slate-700 bg-slate-900/80 px-4 text-sm text-white"
+              />
+              <button type="submit" className="h-11 rounded-xl bg-sky-500 px-5 text-xs font-bold text-slate-950">Keresés</button>
+            </form>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+              {videosList.map((v: any) => (
+                <div key={v.id} className="rounded-xl border border-slate-700 bg-slate-900/50 p-2 space-y-2">
+                  <div className="aspect-[9/16] rounded-lg bg-slate-800 overflow-hidden">
+                    {v.thumbnailUrl && <img src={v.thumbnailUrl} alt={v.title} className="w-full h-full object-cover" />}
+                  </div>
+                  <p className="text-xs font-semibold text-white truncate">{v.title || 'Névtelen'}</p>
+                  <p className="text-[10px] text-slate-400 truncate">{v.username}</p>
+                  <div className="flex gap-1">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try { await apiFetch(`/api/owner/videos/${v.id}/remove`, { method: 'POST' }); void loadVideos(); }
+                        catch (err) { setError(err instanceof Error ? err.message : 'Hiba'); }
+                      }}
+                      className="flex-1 h-8 rounded-lg border border-rose-500/40 bg-rose-500/10 text-[10px] text-rose-300"
+                    >
+                      Törlés
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try { await apiFetch(`/api/owner/videos/${v.id}/feature`, { method: 'POST' }); void loadVideos(); }
+                        catch (err) { setError(err instanceof Error ? err.message : 'Hiba'); }
+                      }}
+                      className="flex-1 h-8 rounded-lg border border-amber-500/40 bg-amber-500/10 text-[10px] text-amber-300"
+                    >
+                      Kiemelés
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+            {videosList.length === 0 && <p className="text-xs text-slate-500 text-center py-4">Nincs találat.</p>}
+          </div>
         </div>
       )}
 
