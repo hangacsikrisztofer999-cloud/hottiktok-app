@@ -1946,7 +1946,7 @@ if (pkgCountRow.count === 0) {
     { id: 'pkg_2500', name: '2 500 HóCoin', coins: 2500, price: 4990, badge: 'Prémium csomag', order: 5 },
   ];
   const insertPkg = db.prepare(
-    `INSERT INTO coin_packages (id, name ON CONFLICT(id) DO NOTHING, coins_amount, bonus_coins, price_huf, sale_price_huf, badge_text, is_active, sort_order, created_at, updated_at)
+    `INSERT INTO coin_packages (id, name) ON CONFLICT(id) DO NOTHING, coins_amount, bonus_coins, price_huf, sale_price_huf, badge_text, is_active, sort_order, created_at, updated_at)
      VALUES (?, ?, ?, 0, ?, NULL, ?, 1, ?, ?, ?)`
   );
   for (const p of starterPackages) {
@@ -1976,7 +1976,7 @@ if (virtualItemsCountRow.count === 0) {
     { id: 'gift_aurora_crown', type: 'gift', name: 'Animált Sarki Korona', description: 'A legkülönlegesebb animált ajándék a kedvenc alkotóidnak.', price: 200, consumable: 1, order: 16 },
   ];
   const insertItem = db.prepare(
-    `INSERT INTO virtual_items (id, type ON CONFLICT(id) DO NOTHING, name, description, price_coins, image_url, is_consumable, is_active, sort_order, created_at, updated_at)
+    `INSERT INTO virtual_items (id, type) ON CONFLICT(id) DO NOTHING, name, description, price_coins, image_url, is_consumable, is_active, sort_order, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, '', ?, 1, ?, ?, ?)`
   );
   for (const it of starterItems) {
@@ -2010,7 +2010,7 @@ if (subPlansCountRow.count === 0) {
     },
   ];
   const insertPlan = db.prepare(
-    `INSERT INTO subscription_plans (id, name ON CONFLICT(id) DO NOTHING, description, price_huf, price_coins, duration_days, features_json, is_active, sort_order, created_at)
+    `INSERT INTO subscription_plans (id, name) ON CONFLICT(id) DO NOTHING, description, price_huf, price_coins, duration_days, features_json, is_active, sort_order, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`
   );
   for (const sp of starterPlans) {
@@ -2036,7 +2036,7 @@ if (snowflakeCatalogCount.count === 0) {
     { id: 'sf_christmas_miracle', name: 'Karácsonyi Csoda', description: 'Ünnepi csoda, amely beragyogja a téli világodat.', rarity: 'ünnepi', icon: 'gift', color: '#F43F5E', hint: 'Díszítsd a HóKarácsonyfát vagy fedezd fel a Csillagfény-szigetet.' },
   ];
   const insertSf = db.prepare(
-    'INSERT INTO snowflakes_catalog (id, name ON CONFLICT(id) DO NOTHING, description, rarity, icon, color, unlock_hint) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    'INSERT INTO snowflakes_catalog (id, name) ON CONFLICT(id) DO NOTHING, description, rarity, icon, color, unlock_hint) VALUES (?, ?, ?, ?, ?, ?, ?)'
   );
   for (const sf of starterSnowflakes) {
     insertSf.run(sf.id, sf.name, sf.description, sf.rarity, sf.icon, sf.color, sf.hint);
